@@ -42,5 +42,11 @@
   {% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="panel">Nenhum funcionário ativo com salário neste mês.</p>{% endif %}
+{% else %}
+<div class="empty">
+  <p><strong>Nenhum funcionário na folha deste mês.</strong></p>
+  <p>Entram os funcionários ativos, com salário e admitidos até o fim do mês. Ter um usuário no sistema não basta: é preciso cadastrar a pessoa em Funcionários.</p>
+  {% if can.hr_manage %}<a class="button" href="{% url 'hr:employee_create' %}">Novo funcionário</a>{% else %}<a class="button" href="{% url 'hr:employee_list' %}">Ver funcionários</a>{% endif %}
+</div>
+{% endif %}
 {% endblock %}
