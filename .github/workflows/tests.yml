@@ -26,6 +26,19 @@ jobs:
       - run: python manage.py makemigrations --check
       - run: python manage.py test --parallel auto
 
+  criptografado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # Chave só para os testes: roda tudo com o SQLCipher no lugar do SQLite.
+      - run: DB_KEY=$(printf 'ab%.0s' $(seq 32)) python manage.py test
+
   postgresql:
     runs-on: ubuntu-latest
     timeout-minutes: 10

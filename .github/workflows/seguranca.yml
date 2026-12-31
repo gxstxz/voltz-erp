@@ -46,6 +46,14 @@ jobs:
         run: |
           python manage.py migrate -v0
           python manage.py seed_demo --dias 25
+      - name: Sistema em modo de produção
+        run: |
+          echo "DEBUG=False" >> "$GITHUB_ENV"
+          echo "SECRET_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=.github/scripts" >> "$GITHUB_ENV"
+          echo "DJANGO_SETTINGS_MODULE=ataque_settings" >> "$GITHUB_ENV"
+      - run: |
+          python manage.py collectstatic --no-input -v0
           python manage.py runserver --noreload 0.0.0.0:8000 > servidor.log 2>&1 &
       - name: Ataque com acesso de administrador
         run: bash .github/scripts/ataque.sh

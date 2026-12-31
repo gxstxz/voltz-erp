@@ -6,7 +6,7 @@ from ipaddress import ip_address, ip_network
 from threading import Lock
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseBadRequest
 
 from accounts.security import client_ip
 
@@ -39,6 +39,21 @@ class SecurityHeadersMiddleware:
             text = "; ".join(f"{name} {value}" for name, value in policy.items())
             response.setdefault("Content-Security-Policy", text)
         return response
+
+
+class NullCharacterMiddleware:
+    """Recusa o caractere nulo no endereço: o PostgreSQL não o aceita e a página falharia.
+
+    Os formulários já fazem essa conferência nos próprios campos.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if "%00" in request.META.get("QUERY_STRING", "") or "\x00" in request.path:
+            return HttpResponseBadRequest("Endereço inválido.", content_type="text/plain; charset=utf-8")
+        return self.get_response(request)
 
 
 class RequestLimitMiddleware:

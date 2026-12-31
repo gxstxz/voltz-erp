@@ -95,7 +95,8 @@ class InjectionTests(TestCase):
         for name, pattern in routes():
             if pattern.pattern.converters:
                 continue
-            for attack in ("' OR 1=1 --", script, "\x00"):
+            self.assertEqual(self.client.get(reverse(name), {"q": "\x00"}).status_code, 400)
+            for attack in ("' OR 1=1 --", script):
                 with self.subTest(route=name, attack=attack):
                     data = dict.fromkeys(PARAMETERS.split(), attack)
                     response = self.client.get(reverse(name), data)
