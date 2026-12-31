@@ -5,9 +5,9 @@
 
 ERP para uma loja fictícia de eletrônicos e acessórios, feito com Django. Reúne catálogo, estoque, compras, vendas, financeiro, equipe e relatórios em um único sistema: uma compra recebida aumenta o estoque e gera uma conta a pagar; uma venda baixa o estoque, gera o recebimento e a comissão; os indicadores refletem tudo isso.
 
-[![Capa do vídeo: tela inicial com faturamento, lucro, ticket médio e ROI](docs/img/video-capa.png)](https://github.com/gxstxz/voltz-erp/blob/main/docs/video/voltz-erp.mp4)
+[![Capa do vídeo: tela inicial com faturamento, lucro, ticket médio e ROI](docs/img/video-capa.png)](https://cdn.jsdelivr.net/gh/gxstxz/voltz-erp@main/docs/video/voltz-erp.mp4)
 
-**[Assista ao vídeo](https://github.com/gxstxz/voltz-erp/blob/main/docs/video/voltz-erp.mp4)**: cada parte do sistema em 2 min 33 s, com narração (voz sintética) e legendas.
+**[Assista ao vídeo](https://cdn.jsdelivr.net/gh/gxstxz/voltz-erp@main/docs/video/voltz-erp.mp4)**: cada parte do sistema em 2 min 33 s, com narração (voz sintética) e legendas.
 
 ## O que o sistema faz
 
