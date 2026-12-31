@@ -90,6 +90,8 @@ class ProductTests(TestCase):
             url, headers={"HX-Request": "true", "HX-History-Restore-Request": "true"}
         )
         self.assertContains(restored, "<html")
+        # "from:find select" ouviria só o primeiro filtro da tela.
+        self.assertContains(restored, "change target:select")
 
     def test_filters_and_pages_tolerate_bad_values(self):
         response = self.client.get(

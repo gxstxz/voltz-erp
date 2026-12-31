@@ -19,7 +19,7 @@
 
 <form class="filters" method="get" role="search"
       hx-get="{{ request.path }}" hx-target="#resultados" hx-push-url="true" hx-sync="this:replace"
-      hx-trigger="submit, change from:find select, input changed delay:300ms from:find input">
+      hx-trigger="submit, change target:select, input changed delay:300ms from:find input">
   <label class="search">{% icon "search" %}<span class="sr-only">Buscar</span>
     <input type="search" name="q" value="{{ search_term }}" placeholder="{{ view.search_placeholder }}" autocomplete="off">
   </label>
