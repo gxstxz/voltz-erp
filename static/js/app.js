@@ -34,7 +34,8 @@ document.addEventListener("submit", (event) => {
     return;
   }
   // Evita registrar duas vezes a mesma operação com um clique duplo.
-  if (event.target.method === "post") {
+  // Um download não troca de página, então o formulário precisa continuar valendo.
+  if (event.target.method === "post" && !("repeatable" in event.target.dataset)) {
     if (event.target.dataset.sent) event.preventDefault();
     event.target.dataset.sent = "1";
   }

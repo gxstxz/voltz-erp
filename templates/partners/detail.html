@@ -7,7 +7,7 @@
     <h1>{{ object }}{% if not object.is_active %} <span class="badge">Inativo</span>{% endif %}</h1>
     {% if object.trade_name %}<p>{{ object.name }}</p>{% endif %}
   </div>
-  {% if can_manage %}<a class="button" href="{% url update_url_name object.pk %}">Editar</a>{% endif %}
+  {% if can_manage and not customer.anonymized_at %}<a class="button" href="{% url update_url_name object.pk %}">Editar</a>{% endif %}
 </header>
 <section class="panel">
   <dl class="details">
@@ -27,6 +27,22 @@
   </dl>
   {% if object.notes %}<p class="prose">{{ object.notes|linebreaksbr }}</p>{% endif %}
 </section>
+{% if customer and can.customers_privacy %}
+<section class="section">
+  <header class="section-header"><h2>Privacidade (LGPD)</h2></header>
+  <div class="panel">
+    {% if customer.anonymized_at %}
+    <p>Os dados pessoais foram apagados em {{ customer.anonymized_at|date:"d/m/Y H:i" }}.</p>
+    {% else %}
+    <p>Quando o cliente pedir, entregue os dados dele ou apague o que o identifica.</p>
+    <div class="form-actions">
+      <form method="post" action="{% url 'partners:customer_export' customer.pk %}" data-repeatable>{% csrf_token %}<button class="button secondary">Baixar os dados</button></form>
+      <a class="button secondary" href="{% url 'partners:customer_anonymize' customer.pk %}">Anonimizar</a>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 {% if sales is not None %}
 <section class="section">
   <header class="section-header"><h2>Últimas compras</h2></header>

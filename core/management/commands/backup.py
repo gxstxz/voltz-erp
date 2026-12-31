@@ -1,7 +1,9 @@
-"""Cópia de segurança do banco SQLite e das fotos, em um único arquivo .zip."""
+"""Cópia de segurança do banco SQLite e das fotos, em um único arquivo .zip.
+
+Com DB_KEY definida, o banco dentro do .zip é criptografado com a mesma chave.
+"""
 
 import re
-import sqlite3
 import tempfile
 import zipfile
 from contextlib import closing
@@ -11,6 +13,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from django.utils import timezone
+
+from core.sqlcipher.base import open_database
 
 
 class Command(BaseCommand):
@@ -56,11 +60,20 @@ class Command(BaseCommand):
         for old in sorted(folder.glob(pattern))[: -options["manter"]]:
             old.unlink()
         self.stdout.write(self.style.SUCCESS(f"Cópia criada e conferida: {target}"))
+        if not settings.DB_KEY:
+            self.stdout.write(
+                self.style.WARNING("Ela não é criptografada. Para proteger: manage.py encrypt_db")
+            )
 
     @staticmethod
-    def copy_database(path):
+    def open_copy(path):
+        if settings.DB_KEY and not connection.is_in_memory_db():
+            return open_database(path, settings.DB_KEY)
+        return connection.Database.connect(path)
+
+    def copy_database(self, path):
         connection.ensure_connection()
-        with closing(sqlite3.connect(path)) as copy:
+        with closing(self.open_copy(path)) as copy:
             # A cópia do próprio SQLite é consistente mesmo durante uma venda.
             connection.connection.backup(copy)
             if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":

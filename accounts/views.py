@@ -10,7 +10,7 @@ from core.models import AuditLog
 from .forms import LoginForm, UserCreateForm, UserUpdateForm
 from .models import User
 from .permissions import Role
-from .security import client_ip
+from .security import client_ip, remember_device
 
 
 class LoginView(auth_views.LoginView):
@@ -22,6 +22,7 @@ class LoginView(auth_views.LoginView):
         response = super().form_valid(form)
         user = form.get_user()
         audit.record(user, AuditLog.Action.LOGIN, user, ip=client_ip(self.request))
+        remember_device(response, user)
         return response
 
 

@@ -56,7 +56,7 @@ class LoginAttempt(models.Model):
     class Meta:
         verbose_name = "tentativa de login"
         verbose_name_plural = "tentativas de login"
-        indexes = [models.Index(fields=["ip", "user_key"])]
+        indexes = [models.Index(fields=["ip", "user_key"]), models.Index(fields=["user_key"])]
 
     def __str__(self):
         return f"{self.ip} em {self.created_at:%d/%m/%Y %H:%M}"

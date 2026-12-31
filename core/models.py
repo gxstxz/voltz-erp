@@ -112,6 +112,8 @@ class AuditLog(models.Model):
         SETTLE = "settle", "Quitou"
         REOPEN = "reopen", "Reabriu"
         RETURN = "return", "Registrou devolução"
+        EXPORT = "export", "Exportou os dados"
+        ANONYMIZE = "anonymize", "Anonimizou"
         LOGIN = "login", "Entrou"
         LOGOUT = "logout", "Saiu"
         LOGIN_FAILED = "login_failed", "Errou a senha"

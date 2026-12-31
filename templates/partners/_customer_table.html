@@ -7,8 +7,8 @@
       <td class="nowrap">{{ item.document|document|default:"–" }}</td>
       <td class="nowrap">{{ item.phone|phone|default:"–" }}</td>
       <td>{{ item.city|default:"–" }}{% if item.state %}/{{ item.state }}{% endif %}</td>
-      {% if can_manage %}<td class="actions"><a href="{% url 'partners:customer_update' item.pk %}">Editar</a>
-        {% url 'partners:customer_toggle' item.pk as toggle_url %}{% include "partials/toggle.html" with object=item %}</td>{% endif %}
+      {% if can_manage %}<td class="actions">{% if not item.anonymized_at %}<a href="{% url 'partners:customer_update' item.pk %}">Editar</a>
+        {% url 'partners:customer_toggle' item.pk as toggle_url %}{% include "partials/toggle.html" with object=item %}{% endif %}</td>{% endif %}
     </tr>
   {% endfor %}
   </tbody>

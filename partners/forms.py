@@ -1,7 +1,9 @@
 from django import forms
 from django.utils import timezone
+from django.utils.html import format_html
 
 from core.forms import DateInput, DocumentField, PhoneField, SectionedFormMixin, ZipCodeField
+from core.text import normalize_search
 
 from .models import Customer, Supplier
 
@@ -39,6 +41,25 @@ class CustomerForm(SectionedFormMixin, forms.ModelForm):
         if birth_date and birth_date > timezone.localdate():
             raise forms.ValidationError("A data de nascimento não pode estar no futuro.")
         return birth_date
+
+
+class AnonymizeForm(SectionedFormMixin, forms.Form):
+    """Pede o nome do cliente, porque a operação não pode ser desfeita."""
+
+    name = forms.CharField(label="Nome do cliente", widget=forms.TextInput(attrs={"autocomplete": "off"}))
+
+    fieldsets = [("Confirmação", ["name"])]
+
+    def __init__(self, *args, customer, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.customer = customer
+        self.fields["name"].help_text = format_html("Digite {} para confirmar.", customer.name)
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        if normalize_search(name) != normalize_search(self.customer.name):
+            raise forms.ValidationError("O nome não confere com o do cadastro.")
+        return name
 
 
 class SupplierForm(SectionedFormMixin, forms.ModelForm):

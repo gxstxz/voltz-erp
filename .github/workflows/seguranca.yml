@@ -1,0 +1,54 @@
+name: Segurança
+
+on:
+  push:
+  schedule:
+    # Toda segunda-feira: falhas novas são descobertas mesmo sem mudança no código.
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codigo:
+    name: Bibliotecas e código
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit bandit
+      - name: Falhas conhecidas nas bibliotecas
+        # GHSA-rr9w-vmjp-9cg9: só atinge quem usa o ImageMath do Pillow, o que não é o caso,
+        # e ainda não há versão corrigida. Retirar a exceção quando houver.
+        run: pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln CVE-2026-137940
+      - name: Padrões perigosos no código
+        run: bandit -q -ll -r . -x ./.venv
+
+  ataque:
+    name: Ataque simulado (OWASP ZAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DB_NAME: ataque.sqlite3
+      REQUESTS_PER_MINUTE: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Loja descartável, com dados fictícios
+        run: |
+          python manage.py migrate -v0
+          python manage.py seed_demo --dias 25
+          python manage.py runserver --noreload 0.0.0.0:8000 > servidor.log 2>&1 &
+      - name: Ataque com acesso de administrador
+        run: bash .github/scripts/ataque.sh
+      - name: Resultado
+        if: always()
+        run: python .github/scripts/resultado.py zap/ataque.json servidor.log

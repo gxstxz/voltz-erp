@@ -57,6 +57,37 @@ class LoginProtectionTests(TestCase):
                 self.enter(f"alvo{number}")
             self.assertContains(self.enter(password=PASSWORD), "Muitas tentativas")
 
+    def attack_from_many_addresses(self):
+        for number in range(security.MAX_PER_ACCOUNT):
+            self.client.cookies.clear()
+            self.enter(ip=f"10.1.0.{number}")
+
+    def test_attack_from_many_addresses_blocks_the_account(self):
+        self.attack_from_many_addresses()
+        self.assertContains(self.enter(password=PASSWORD, ip="10.2.0.1"), "Muitas tentativas")
+        self.assertEqual(self.actions()[-1], Action.LOGIN_BLOCKED)
+        self.assertEqual(self.enter("chefe", PASSWORD, ip="10.2.0.1").status_code, 302)
+
+    def test_known_device_still_enters_during_the_attack(self):
+        self.enter(password=PASSWORD)
+        cookie = self.client.cookies[f"device_{self.seller.pk}"]
+        self.assertTrue(cookie["httponly"])
+        self.attack_from_many_addresses()
+        self.client.cookies[cookie.key] = cookie.value
+        self.assertEqual(self.enter(password=PASSWORD).status_code, 302)
+
+    def test_device_of_another_user_or_old_password_is_unknown(self):
+        name = f"device_{self.seller.pk}"
+        old = security._device_token(self.seller)
+        self.attack_from_many_addresses()
+        self.client.cookies[name] = security._device_token(self.admin)
+        self.assertContains(self.enter(password=PASSWORD), "Muitas tentativas")
+        new_password = "outra-senha-Longa-7"
+        self.seller.set_password(new_password)
+        self.seller.save()
+        self.client.cookies[name] = old
+        self.assertContains(self.enter(password=new_password), "Muitas tentativas")
+
     def test_block_ends_after_the_window(self):
         for _ in range(security.MAX_PER_USER):
             self.enter()

@@ -10,6 +10,12 @@ urlpatterns = [
     path("clientes/<int:pk>/", views.CustomerDetailView.as_view(), name="customer_detail"),
     path("clientes/<int:pk>/editar/", views.CustomerUpdateView.as_view(), name="customer_update"),
     path("clientes/<int:pk>/situacao/", views.CustomerToggleView.as_view(), name="customer_toggle"),
+    path("clientes/<int:pk>/exportar/", views.CustomerExportView.as_view(), name="customer_export"),
+    path(
+        "clientes/<int:pk>/anonimizar/",
+        views.CustomerAnonymizeView.as_view(),
+        name="customer_anonymize",
+    ),
     path("fornecedores/", views.SupplierListView.as_view(), name="supplier_list"),
     path("fornecedores/novo/", views.SupplierCreateView.as_view(), name="supplier_create"),
     path("fornecedores/<int:pk>/", views.SupplierDetailView.as_view(), name="supplier_detail"),

@@ -59,6 +59,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "core.middleware.SecurityHeadersMiddleware",
+    "core.middleware.RequestLimitMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -89,7 +91,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+# Chave que criptografa o arquivo do SQLite e as cópias de segurança.
+DB_KEY = os.environ.get("DB_KEY", "")
+
 if os.environ.get("DB_ENGINE", "sqlite") == "postgresql":
+    if DB_KEY:
+        raise ImproperlyConfigured("DB_KEY é só para SQLite. No PostgreSQL, criptografe o disco.")
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -103,7 +110,7 @@ if os.environ.get("DB_ENGINE", "sqlite") == "postgresql":
 else:
     DATABASES = {
         "default": {
-            "ENGINE": "django.db.backends.sqlite3",
+            "ENGINE": "core.sqlcipher" if DB_KEY else "django.db.backends.sqlite3",
             "NAME": BASE_DIR / (os.environ.get("DB_NAME") or "db.sqlite3"),
             "OPTIONS": {
                 # Obtém o bloqueio de escrita já no início da transação, para que
@@ -148,6 +155,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 # A sessão termina após este tempo sem uso; cada página aberta reinicia a contagem.
 SESSION_COOKIE_AGE = int(os.environ.get("SESSION_MINUTES") or 120) * 60
 SESSION_SAVE_EVERY_REQUEST = True
+
+# Páginas por minuto que um mesmo endereço pode pedir; zero desliga o limite.
+# É folgado porque todos os computadores da loja podem sair pelo mesmo endereço.
+REQUESTS_PER_MINUTE = 0 if TESTING else int(os.environ.get("REQUESTS_PER_MINUTE") or 600)
 
 if not DEBUG:
     # Os cabeçalhos do proxy (HTTPS e endereço do visitante) são tratados pelo

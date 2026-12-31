@@ -1,6 +1,7 @@
 # Voltz ERP
 
 [![Testes](https://github.com/gxstxz/voltz-erp/actions/workflows/tests.yml/badge.svg)](https://github.com/gxstxz/voltz-erp/actions/workflows/tests.yml)
+[![Segurança](https://github.com/gxstxz/voltz-erp/actions/workflows/seguranca.yml/badge.svg)](https://github.com/gxstxz/voltz-erp/actions/workflows/seguranca.yml)
 
 ERP para uma loja fictícia de eletrônicos e acessórios, feito com Django. Reúne catálogo, estoque, compras, vendas, financeiro, equipe e relatórios em um único sistema: uma compra recebida aumenta o estoque e gera uma conta a pagar; uma venda baixa o estoque, gera o recebimento e a comissão; os indicadores refletem tudo isso.
 
@@ -102,6 +103,11 @@ O [diagrama do banco de dados](docs/banco-de-dados.md) é gerado a partir dos mo
 
 - **Permissões em uma matriz única** ([accounts/permissions.py](accounts/permissions.py)). O servidor e o menu consultam a mesma fonte.
 - **Login com limite de tentativas** ([accounts/security.py](accounts/security.py)): cinco erros por usuário e endereço, ou 30 por endereço, em 15 minutos. Bloquear a combinação, e não só o usuário, impede que alguém tranque a conta de outra pessoa de propósito.
+- **Ataque de muitos endereços contido**: com 20 erros na mesma conta, somando todos os endereços, só entram os aparelhos em que a pessoa já entrou antes. Quem ataca fica de fora, e o dono da conta continua trabalhando.
+- **Limite de acessos por endereço** ([core/middleware.py](core/middleware.py)): 600 por minuto, recusados antes de chegar ao banco.
+- **Banco e cópias criptografados** ([core/sqlcipher](core/sqlcipher/base.py)), com AES-256 no arquivo inteiro. Buscas, somas e relatórios funcionam igual. [Como ativar](#criptografia).
+- **LGPD** ([partners/privacy.py](partners/privacy.py)): a gerência baixa os dados de um cliente ou os anonimiza. A anonimização limpa também as cópias do nome no financeiro e na auditoria, e as vendas continuam nos relatórios. Um teste procura vestígios em todas as tabelas.
+- **Navegador só executa scripts do próprio sistema** (Content Security Policy), uma segunda barreira contra código gravado em um cadastro.
 - **Sessão expira após duas horas sem uso**. O carrinho do PDV é mantido e a venda pode ser concluída depois de entrar de novo.
 - **Auditoria** de criações, alterações, cancelamentos, inativações, entradas, saídas e erros de login, com tela de consulta. Os cadastros guardam o valor anterior e o novo. Senhas nunca são registradas.
 - **Sem o admin do Django**, que permitiria alterar dados sem passar pelas regras de negócio.
@@ -119,10 +125,10 @@ O [diagrama do banco de dados](docs/banco-de-dados.md) é gerado a partir dos mo
 De segurança:
 
 - Não há verificação em duas etapas nem recuperação de senha por e-mail; o administrador redefine a senha.
-- O limite de tentativas não barra um ataque distribuído por muitos endereços, nem excesso de acessos. Isso cabe à hospedagem.
-- O banco e as cópias de segurança não são criptografados, e contêm CPF e salários. Quem tem acesso aos arquivos consegue lê-los.
-- Não há rotinas específicas para a LGPD, como exportar ou anonimizar os dados de um cliente.
-- O sistema não passou por um teste de invasão independente.
+- Os limites de acesso protegem o sistema, não a conexão. Um ataque que esgote a internet do servidor só pode ser contido antes dele, por um serviço como o Cloudflare.
+- A criptografia protege arquivos copiados ou roubados. Quem controla o servidor ligado, ou leva o `.env` junto com o banco, consegue ler os dados. As fotos dos produtos não são criptografadas.
+- A anonimização não alcança cópias de segurança antigas nem nomes digitados em textos livres de outras telas, como o motivo de um cancelamento.
+- Os testes de ataque são automáticos. Não houve um teste de invasão feito por um especialista independente, recomendado antes de usar o sistema com dados reais.
 
 ## Testes
 
@@ -130,7 +136,24 @@ De segurança:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-São 157 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, o backup, a configuração de produção e um fluxo completo, da compra ao relatório. A cada envio, o GitHub roda todos em SQLite e em PostgreSQL.
+São 181 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, a criptografia, a LGPD, o backup, a configuração de produção e um fluxo completo, da compra ao relatório. A cada envio, o GitHub roda todos em SQLite e em PostgreSQL.
+
+### Testes de segurança
+
+- **Em todas as rotas do sistema, inclusive as que forem criadas depois**: visitante sem login e formulário forjado por outro site. Nas páginas e listagens, também textos de ataque nos parâmetros ([core/tests/test_attacks.py](core/tests/test_attacks.py)).
+- **A cada envio e toda segunda-feira**, o GitHub procura falhas conhecidas nas bibliotecas (`pip-audit`) e padrões perigosos no código (`bandit`), e ataca uma loja descartável com o [OWASP ZAP](https://www.zaproxy.org/), conectado como administrador. Risco médio ou alto reprova o envio.
+
+## Criptografia
+
+Com o sistema parado:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py encrypt_db
+```
+
+O comando cria uma chave na linha `DB_KEY` do `.env`, criptografa o banco, confere todas as tabelas e mantém o arquivo antigo até você apagá-lo. Daí em diante, o `backup` também gera cópias criptografadas.
+
+**Guarde a chave fora do computador, como em um gerenciador de senhas. Sem ela, ninguém recupera os dados.** A chave vale para todos os bancos SQLite usados com o mesmo `.env`. No PostgreSQL, use a criptografia de disco do servidor.
 
 ## Cópia de segurança
 
@@ -140,7 +163,7 @@ São 157 testes, cobrindo as regras de negócio, os acessos de cada perfil, a pr
 
 Cria em `backups/` um `.zip` com o banco e as fotos, e pode rodar com o sistema em uso. Mantém as 30 cópias mais recentes; mude com `--manter`, e a pasta com `--pasta`. Guarde uma cópia fora do computador.
 
-Para restaurar, pare o sistema, apague `db.sqlite3-wal` e `db.sqlite3-shm`, se existirem, e extraia o `.zip` na pasta do projeto.
+Para restaurar, pare o sistema, apague `db.sqlite3-wal` e `db.sqlite3-shm`, se existirem, e extraia o `.zip` na pasta do projeto. Uma cópia criptografada só abre com a `DB_KEY` da época.
 
 ## Produção
 

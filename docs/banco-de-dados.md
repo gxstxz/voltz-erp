@@ -163,6 +163,7 @@ erDiagram
         char name "nome ou razão social"
         char document UK "CPF/CNPJ"
         date birth_date "data de nascimento"
+        datetime anonymized_at "anonimizado em"
     }
     Supplier {
         bigint id PK "ID"

@@ -24,6 +24,8 @@ CAPABILITIES = {
     "catalog.view_cost": _MANAGEMENT | {Role.STOCK, Role.FINANCE},
     "customers.view": _MANAGEMENT | {Role.SELLER, Role.FINANCE},
     "customers.manage": _MANAGEMENT | {Role.SELLER},
+    # Exportar e anonimizar os dados de um cliente (LGPD).
+    "customers.privacy": _MANAGEMENT,
     "suppliers.view": _MANAGEMENT | {Role.STOCK, Role.FINANCE},
     "suppliers.manage": _MANAGEMENT | {Role.STOCK},
     "inventory.view": _MANAGEMENT | {Role.STOCK},

@@ -1,10 +1,14 @@
+from django.contrib import messages
+from django.http import HttpResponseRedirect, JsonResponse
 from django.urls import reverse_lazy
-from django.views.generic import DetailView
+from django.views.generic import DetailView, FormView, View
+from django.views.generic.detail import SingleObjectMixin
 
 from accounts.mixins import CapabilityRequiredMixin
 from core.crud import CreatePage, ListPage, ToggleActiveView, UpdatePage
 
-from .forms import CustomerForm, SupplierForm
+from . import privacy
+from .forms import AnonymizeForm, CustomerForm, SupplierForm
 from .models import Customer, Supplier
 
 
@@ -74,14 +78,74 @@ class CustomerCreateView(CreatePage):
 
 class CustomerUpdateView(PartnerUpdatePage):
     model = Customer
+    queryset = Customer.objects.filter(anonymized_at=None)
     form_class = CustomerForm
     capability = "customers.manage"
 
 
 class CustomerToggleView(ToggleActiveView):
     model = Customer
+    queryset = Customer.objects.filter(anonymized_at=None)
     capability = "customers.manage"
     success_url = reverse_lazy("partners:customer_list")
+
+
+class CustomerExportView(CapabilityRequiredMixin, SingleObjectMixin, View):
+    """Baixa os dados do cliente. É POST porque fica registrado na auditoria."""
+
+    http_method_names = ["post"]
+    queryset = Customer.objects.filter(anonymized_at=None)
+    capability = "customers.privacy"
+
+    def post(self, request, *args, **kwargs):
+        customer = self.get_object()
+        return JsonResponse(
+            privacy.export(customer, request.user),
+            json_dumps_params={"ensure_ascii": False, "indent": 2},
+            headers={
+                "Content-Disposition": f'attachment; filename="dados-do-cliente-{customer.pk}.json"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+
+class CustomerAnonymizeView(CapabilityRequiredMixin, SingleObjectMixin, FormView):
+    queryset = Customer.objects.filter(anonymized_at=None)
+    capability = "customers.privacy"
+    form_class = AnonymizeForm
+    template_name = "core/form.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        self.object = None
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_kwargs(self):
+        self.object = self.get_object()
+        return {**super().get_form_kwargs(), "customer": self.object}
+
+    def form_valid(self, form):
+        url = self.object.get_absolute_url()
+        try:
+            customer = privacy.anonymize(self.object, self.request.user)
+        except privacy.PrivacyError as error:
+            messages.error(self.request, str(error))
+        else:
+            messages.success(self.request, f"Dados pessoais apagados. Agora ele é o {customer}.")
+        return HttpResponseRedirect(url)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            page_title="Anonimizar cliente",
+            page_subtitle=(
+                "Apaga nome, CPF, contatos, endereço e observações, e não pode ser desfeito. "
+                "As compras continuam nos relatórios, sem dizer de quem são. "
+                "Cópias de segurança antigas ainda guardam os dados."
+            ),
+            submit_label="Apagar dados pessoais",
+            cancel_url=self.object.get_absolute_url(),
+        )
+        return context
 
 
 class SupplierListView(ListPage):

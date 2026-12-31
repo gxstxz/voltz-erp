@@ -50,6 +50,7 @@ class Customer(Partner):
     name = models.CharField("nome ou razão social", max_length=120)
     document = models.CharField("CPF/CNPJ", max_length=14, unique=True, null=True, blank=True)
     birth_date = models.DateField("data de nascimento", null=True, blank=True)
+    anonymized_at = models.DateTimeField("anonimizado em", null=True, editable=False)
 
     class Meta:
         verbose_name = "cliente"
