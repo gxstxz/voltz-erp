@@ -5,19 +5,20 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from catalog.models import Product
 from core import audit
 from core.models import AuditLog, StoreSettings
-from core.money import CENT, ZERO
+from core.money import CENT, ZERO, to_cents
 from finance import services as finance
 from finance.models import PaymentMethod
 from finance.services import split_amount
 from inventory.models import StockMovement
 from inventory.services import StockError, register_movement
 
-from .models import CashMovement, CashSession, Payment, Sale, SaleItem
+from .models import CashMovement, CashSession, Payment, Sale, SaleItem, SaleReturn, SaleReturnItem
 
 MAX_INSTALLMENTS = 12
 POS_METHODS = [
@@ -87,6 +88,7 @@ def close_session(session, counted_amount, user, *, notes="", when=None):
     session.notes = notes
     session.closed_at = when or timezone.now()
     session.save()
+    finance.create_cash_difference(session, user, when=when)
     audit.record(user, AuditLog.Action.CLOSE, session, when=when)
     return session
 
@@ -249,6 +251,104 @@ def create_sale(
     return sale
 
 
+def _give_cash_back(sale, amount, user, reason, when):
+    session = sale.session if sale.session.is_open else get_open_session(user)
+    if session is None:
+        raise SaleError("Abra o seu caixa para devolver o dinheiro desta venda.")
+    move_cash(session, CashMovement.Kind.REFUND, amount, user, reason=reason, when=when)
+
+
+def refund_methods(sale):
+    """Formas de devolver: dinheiro, Pix e os cartões usados na própria venda."""
+    used = {payment.method for payment in sale.payments.all()}
+    return [m for m in POS_METHODS if m in {PaymentMethod.CASH, PaymentMethod.PIX} | used]
+
+
+def _check_refund_method(sale, method, total):
+    if method not in refund_methods(sale):
+        raise SaleError("Forma de devolução inválida para esta venda.")
+    if method in {PaymentMethod.CASH, PaymentMethod.PIX}:
+        return
+    paid = sum((p.amount for p in sale.payments.all() if p.method == method), ZERO)
+    returned = sale.returns.filter(method=method).aggregate(total=Sum("total"))["total"]
+    if total > paid - to_cents(returned):
+        raise SaleError("O valor é maior que o pago neste cartão. Escolha outra forma.")
+
+
+@transaction.atomic
+def return_items(sale, quantities, user, *, method, reason, expected_returned=None, when=None):
+    """Devolve parte dos itens: volta ao estoque e reembolsa o valor pago por eles.
+
+    `quantities` é {id do item da venda: quantidade}. `expected_returned` é o total
+    já devolvido que o operador viu, para um envio repetido não devolver duas vezes.
+    """
+    sale = Sale.objects.select_for_update().get(pk=sale.pk)
+    if sale.is_canceled:
+        raise SaleError("Esta venda foi cancelada.")
+    if expected_returned is not None and expected_returned != sale.returned:
+        raise SaleError("Outra devolução desta venda acabou de ser registrada. Confira os itens.")
+    quantities = {pk: quantity for pk, quantity in quantities.items() if quantity}
+    items = {item.pk: item for item in sale.items.select_related("product").order_by("product_id")}
+    if not quantities:
+        raise SaleError("Informe a quantidade de pelo menos um produto.")
+    if not quantities.keys() <= items.keys():
+        raise SaleError("Um dos produtos não pertence a esta venda.")
+
+    lines = []
+    for pk, item in items.items():
+        quantity = quantities.get(pk, 0)
+        if not 0 <= quantity <= item.net_quantity:
+            raise SaleError(f"{item.product}: é possível devolver até {item.net_quantity}.")
+        if not quantity:
+            continue
+        # Calculado sobre o acumulado: várias devoluções não perdem nem criam centavos.
+        returned = item.returned_quantity + quantity
+        value = (item.total * returned / item.quantity).quantize(CENT, ROUND_HALF_UP)
+        line = SaleReturnItem(item=item, quantity=quantity, total=value - item.returned_total)
+        item.returned_quantity = returned
+        item.returned_total = value
+        item.returned_discount = item.unit_price * returned - value
+        lines.append(line)
+
+    total = sum((line.total for line in lines), ZERO)
+    if sum((item.net_quantity for item in items.values())) == 0 or total >= sale.net_total:
+        raise SaleError("Para devolver todos os itens, cancele a venda.")
+    if total <= 0:
+        raise SaleError("Estes itens saíram de graça com o desconto: não há valor a devolver.")
+    _check_refund_method(sale, method, total)
+
+    sale_return = SaleReturn.objects.create(
+        sale=sale,
+        user=user,
+        reason=reason,
+        method=method,
+        total=total,
+        created_at=when or timezone.now(),
+    )
+    for line in lines:
+        line.sale_return = sale_return
+        line.save()
+        line.item.save(update_fields=["returned_quantity", "returned_total", "returned_discount"])
+        register_movement(
+            line.item.product,
+            StockMovement.Kind.SALE_RETURN,
+            line.quantity,
+            user,
+            unit_cost=line.item.unit_cost,
+            reason=reason,
+            source=sale,
+            when=when,
+        )
+    changes = {"Devolvido": [str(sale.returned), str(sale.returned + total)]}
+    sale.returned += total
+    sale.save(update_fields=["returned"])
+    finance.refund_items(sale, total, method, user, when=when)
+    if method == PaymentMethod.CASH:
+        _give_cash_back(sale, total, user, str(sale_return), when)
+    audit.record(user, AuditLog.Action.RETURN, sale, changes, when=when)
+    return sale_return
+
+
 @transaction.atomic
 def cancel_sale(sale, user, *, reason, when=None):
     """Desfaz a venda: devolve estoque, financeiro e o dinheiro do caixa."""
@@ -256,31 +356,22 @@ def cancel_sale(sale, user, *, reason, when=None):
     if sale.is_canceled:
         raise SaleError("Esta venda já foi cancelada.")
 
-    cash = sale.payments.filter(method=PaymentMethod.CASH).first()
-    if cash is not None:
-        session = sale.session if sale.session.is_open else get_open_session(user)
-        if session is None:
-            raise SaleError("Abra o seu caixa para devolver o dinheiro desta venda.")
-        move_cash(
-            session,
-            CashMovement.Kind.REFUND,
-            cash.amount,
-            user,
-            reason=f"Cancelamento da {sale}",
-            when=when,
-        )
+    from_drawer = finance.reverse_sale(sale, user, when=when)
+    if from_drawer:
+        _give_cash_back(sale, from_drawer, user, f"Cancelamento da {sale}", when)
 
     for item in sale.items.select_related("product").order_by("product_id"):
+        if not item.net_quantity:
+            continue
         register_movement(
             item.product,
             StockMovement.Kind.SALE_CANCEL,
-            item.quantity,
+            item.net_quantity,
             user,
             unit_cost=item.unit_cost,
             source=sale,
             when=when,
         )
-    finance.reverse_sale(sale, user, when=when)
 
     sale.status = Sale.Status.CANCELED
     sale.canceled_at = when or timezone.now()

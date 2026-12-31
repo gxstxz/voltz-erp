@@ -155,6 +155,8 @@ class CommissionItem(models.Model):
     is_reversal = models.BooleanField("estorno", default=False)
     base = models.DecimalField("valor vendido", max_digits=14, decimal_places=2)
     amount = models.DecimalField("comissão", max_digits=14, decimal_places=2)
+    # {id do item da venda: percentual}, para descontar com exatidão uma devolução posterior.
+    rates = models.JSONField("percentuais", default=dict, editable=False)
 
     class Meta:
         verbose_name = "item de comissão"
@@ -164,3 +166,61 @@ class CommissionItem(models.Model):
                 fields=["closing", "sale", "is_reversal"], name="closing_sale_unique"
             )
         ]
+
+
+class Payroll(models.Model):
+    """Folha de um mês, com os salários congelados e uma conta a pagar com o total."""
+
+    month = models.DateField("mês")
+    total = models.DecimalField("total", max_digits=14, decimal_places=2)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="gerada por",
+    )
+    created_at = models.DateTimeField("gerada em", default=timezone.now)
+    canceled_at = models.DateTimeField("desfeita em", null=True, blank=True)
+
+    entries = GenericRelation(
+        Entry, content_type_field="source_type", object_id_field="source_id"
+    )
+
+    class Meta:
+        verbose_name = "folha de pagamento"
+        verbose_name_plural = "folhas de pagamento"
+        ordering = ["-month", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["month"], condition=Q(canceled_at=None), name="one_active_payroll_per_month"
+            )
+        ]
+
+    def __str__(self):
+        return f"Folha {self.month:%m/%Y}"
+
+    def get_absolute_url(self):
+        return f"{reverse('hr:payroll')}?mes={self.month:%Y-%m}"
+
+
+class PayrollItem(models.Model):
+    payroll = models.ForeignKey(
+        Payroll, on_delete=models.PROTECT, related_name="items", verbose_name="folha de pagamento"
+    )
+    employee = models.ForeignKey(
+        Employee, on_delete=models.PROTECT, related_name="payroll_items", verbose_name="funcionário"
+    )
+    salary = models.DecimalField("salário mensal", max_digits=12, decimal_places=2)
+    days = models.PositiveSmallIntegerField("dias")
+    amount = models.DecimalField("valor", max_digits=12, decimal_places=2)
+
+    class Meta:
+        verbose_name = "item da folha"
+        verbose_name_plural = "itens da folha"
+        ordering = ["employee__name", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["payroll", "employee"], name="payroll_employee_unique")
+        ]
+
+    def __str__(self):
+        return f"{self.payroll}, {self.employee}"

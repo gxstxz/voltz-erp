@@ -35,6 +35,7 @@ NAVIGATION = [
         [
             ("Funcionários", "badge", "hr:employee_list", "hr.view", ["hr:employee_"]),
             ("Comissões", "percent", "hr:commission_list", "commissions.view", ["hr:commission_"]),
+            ("Folha", "receipt", "hr:payroll", "hr.view", ["hr:payroll"]),
         ],
     ),
     (

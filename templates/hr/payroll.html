@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Folha de pagamento{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Folha de pagamento {% if sheet.payroll %}<span class="badge ok">{% if sheet.entry.status == "paid" %}Paga{% else %}Gerada, a pagar{% endif %}</span>{% elif sheet.items %}<span class="badge">Prévia</span>{% endif %}</h1>
+    <p>{% if sheet.payroll %}Gerada por {{ sheet.payroll.created_by }} em {{ sheet.payroll.created_at|date:"d/m/Y H:i" }}{% else %}Salários brutos, sem encargos nem descontos. As comissões são pagas à parte.{% endif %}</p>
+  </div>
+  <div class="button-row">
+    {% include "hr/_month_nav.html" %}
+    {% if can.hr_payroll %}
+      {% if can_generate %}
+      <form method="post" action="{% url 'hr:payroll_generate' %}" data-confirm="Gerar a folha deste mês? Os salários ficam gravados e o total vira uma conta a pagar.">{% csrf_token %}<input type="hidden" name="mes" value="{{ month|date:'Y-m' }}"><button class="button">Gerar folha</button></form>
+      {% elif sheet.payroll and sheet.entry.is_open %}
+      <form method="post" action="{% url 'hr:payroll_cancel' sheet.payroll.pk %}" data-confirm="Desfazer a folha? A conta a pagar é cancelada e você pode gerar de novo.">{% csrf_token %}<button class="button secondary">Desfazer folha</button></form>
+      {% endif %}
+    {% endif %}
+  </div>
+</header>
+
+{% if manual_entries %}<p class="message error">Já há salários lançados à mão para este pagamento ({% for entry in manual_entries %}{{ entry }}, {{ entry.amount|brl }}{% if not forloop.last %}; {% endif %}{% endfor %}). Se gerar a folha, o valor ficará em dobro.</p>{% endif %}
+
+<div class="stats">
+  <div class="stat"><span>Total da folha</span><strong>{{ sheet.total|brl }}</strong></div>
+  <div class="stat"><span>Funcionários</span><strong>{{ sheet.items|length }}</strong></div>
+  <div class="stat"><span>Vencimento</span><strong>{% if sheet.entry %}{{ sheet.entry.due_date|date:"d/m/Y" }}{% else %}{{ due_date|date:"d/m/Y" }}{% endif %}</strong></div>
+</div>
+
+{% if can.finance_view and sheet.entry %}<p class="message">Conta a pagar: <a href="{{ sheet.entry.get_absolute_url }}">{{ sheet.entry }}</a>.</p>{% endif %}
+
+{% if sheet.items %}
+<div class="table-wrap section"><table>
+  <thead><tr><th>Funcionário</th><th class="num">Salário mensal</th><th class="num">Dias</th><th class="num">A pagar</th></tr></thead>
+  <tbody>
+  {% for item in sheet.items %}
+    <tr>
+      <td><a class="strong" href="{{ item.employee.get_absolute_url }}">{{ item.employee }}</a><small>{{ item.employee.position }}</small></td>
+      <td class="num">{{ item.salary|brl }}</td>
+      <td class="num">{{ item.days }}</td>
+      <td class="num">{{ item.amount|brl }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="panel">Nenhum funcionário ativo com salário neste mês.</p>{% endif %}
+{% endblock %}

@@ -182,6 +182,8 @@ class Command(BaseCommand):
             self.seed_catalog()
             self.seed_suppliers()
             self.seed_customers()
+            # Antes da simulação, que gera a folha todo mês.
+            goals = self.seed_team()
             # O histórico precisa estar em ordem de data: só é criado em um banco sem operação.
             if StockMovement.objects.exists() or PurchaseOrder.objects.exists():
                 self.stdout.write("Já existem movimentações: o histórico simulado não foi criado.")
@@ -193,7 +195,9 @@ class Command(BaseCommand):
                     for index in range(1, len(products) + 1)
                 ]
                 StoreSimulation(max(options["dias"], 1), skus).run()
-            self.seed_team()
+            if goals:
+                accountant = User.objects.get(username="financeiro")
+                simulate_commissions(goals, accountant)
         self.stdout.write(
             self.style.SUCCESS(
                 f"Pronto: {Product.objects.count()} produtos, {Customer.objects.count()} clientes, "
@@ -232,6 +236,9 @@ class Command(BaseCommand):
                 "address": "Avenida Central, 500",
                 "city": "São Paulo",
                 "state": "SP",
+                "debit_fee": Decimal("1.39"),
+                "credit_fee": Decimal("3.15"),
+                "installment_fee": Decimal("4.20"),
             },
         )
 
@@ -273,8 +280,7 @@ class Command(BaseCommand):
                     )
             if Decimal(rate):
                 goals[employee] = Decimal(goal) if goal else None
-        if goals:
-            simulate_commissions(goals, users["financeiro"])
+        return goals
 
     def seed_catalog(self):
         serial = 0

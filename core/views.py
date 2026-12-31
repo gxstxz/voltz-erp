@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, F, Q
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -121,7 +121,7 @@ class DashboardView(TemplateView):
         if user.can("sales.view"):
             sales = Sale.objects.visible_to(user).completed()
             today = sales.filter(created_at__date=timezone.localdate())
-            total = today.aggregate(total=Sum("total"))["total"] or 0
+            total = today.net_total()
             label = "Vendido hoje" if user.can("sales.view_all") else "Minhas vendas hoje"
             cards.append((label, total, reverse("sales:sale_list") + "?periodo=0"))
         commission = current_commission(user) if user.can("commissions.view") else None

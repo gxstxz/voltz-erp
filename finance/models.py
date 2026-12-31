@@ -5,11 +5,11 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Case, Q, Sum, Value, When
+from django.db.models import Case, F, Q, Sum, Value, When
 from django.urls import reverse
 from django.utils import timezone
 
-from core.money import to_cents
+from core.money import ZERO, to_cents
 from core.text import normalize_search
 from partners.models import Customer, Supplier
 
@@ -49,7 +49,9 @@ class EntryQuerySet(models.QuerySet):
         )
 
     def total(self, field="amount"):
-        return to_cents(self.aggregate(total=Sum(field))["total"])
+        """Soma das contas. O valor a receber já desconta a taxa do cartão."""
+        value = F("amount") - F("fee") if field == "amount" else F(field)
+        return to_cents(self.aggregate(total=Sum(value))["total"])
 
 
 class Entry(models.Model):
@@ -77,6 +79,7 @@ class Entry(models.Model):
         MARKETING = "marketing", "Marketing"
         MAINTENANCE = "maintenance", "Manutenção"
         REFUND = "refund", "Estorno de venda"
+        CASH_DIFFERENCE = "cash_difference", "Diferença de caixa"
         OTHER_EXPENSE = "other_expense", "Outras despesas"
 
     # Categorias que podem ser lançadas à mão; as demais nascem de vendas, compras e comissões.
@@ -102,6 +105,13 @@ class Entry(models.Model):
         max_digits=14,
         decimal_places=2,
         validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    fee = models.DecimalField(
+        "taxa do cartão",
+        max_digits=14,
+        decimal_places=2,
+        default=ZERO,
+        help_text="Parte que a operadora retém antes de repassar o valor.",
     )
     due_date = models.DateField("vencimento", db_index=True)
     supplier = models.ForeignKey(
@@ -141,6 +151,7 @@ class Entry(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="entry_amount_positive"),
+            models.CheckConstraint(condition=Q(fee__gte=0), name="entry_fee_not_negative"),
             models.CheckConstraint(
                 condition=(
                     Q(status="paid", paid_on__isnull=False, paid_amount__gt=0)
@@ -166,6 +177,10 @@ class Entry(models.Model):
     @property
     def partner(self):
         return self.supplier or self.customer
+
+    @property
+    def net_amount(self):
+        return self.amount - self.fee
 
     @property
     def is_open(self):

@@ -42,6 +42,7 @@ CAPABILITIES = {
     # Funcionários, com salário.
     "hr.view": _MANAGEMENT | {Role.FINANCE},
     "hr.manage": _MANAGEMENT,
+    "hr.payroll": _MANAGEMENT | {Role.FINANCE},
     "commissions.view": _MANAGEMENT | {Role.SELLER, Role.FINANCE},
     "commissions.view_all": _MANAGEMENT | {Role.FINANCE},
     "commissions.goals": _MANAGEMENT,

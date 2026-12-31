@@ -9,7 +9,7 @@
   </div>
   <div class="button-row">
     <a class="button secondary" href="{% url 'sales:sale_receipt' sale.pk %}" target="_blank" rel="noopener">{% icon "print" %}Comprovante</a>
-    {% if can.sales_cancel and not sale.is_canceled %}<a class="button secondary" href="{% url 'sales:sale_cancel' sale.pk %}">Cancelar venda</a>{% endif %}
+    {% if can.sales_cancel and not sale.is_canceled %}<a class="button secondary" href="{% url 'sales:sale_return' sale.pk %}">Devolver itens</a><a class="button secondary" href="{% url 'sales:sale_cancel' sale.pk %}">Cancelar venda</a>{% endif %}
   </div>
 </header>
 
@@ -32,16 +32,33 @@
     {% for item in sale.items.all %}
       <tr>
         <td><a class="strong" href="{{ item.product.get_absolute_url }}">{{ item.product }}</a><small>{{ item.product.sku }}</small></td>
-        <td class="num">{{ item.quantity }}</td>
+        <td class="num">{{ item.quantity }}{% if item.returned_quantity %}<small>{{ item.returned_quantity }} devolvido{{ item.returned_quantity|pluralize }}</small>{% endif %}</td>
         <td class="num">{{ item.unit_price|brl }}</td>
         <td class="num">{% if item.discount %}{{ item.discount|brl }}{% else %}–{% endif %}</td>
         <td class="num">{{ item.total|brl }}</td>
       </tr>
     {% endfor %}
     </tbody>
-    <tfoot><tr><td colspan="4">Total da venda</td><td class="num">{{ sale.total|brl }}</td></tr></tfoot>
+    <tfoot>
+      <tr><td colspan="4">Total da venda</td><td class="num">{{ sale.total|brl }}</td></tr>
+      {% if sale.returned %}
+      <tr><td colspan="4">Devolvido</td><td class="num">-{{ sale.returned|brl }}</td></tr>
+      <tr><td colspan="4">Total após devoluções</td><td class="num">{{ sale.net_total|brl }}</td></tr>
+      {% endif %}
+    </tfoot>
   </table></div>
 </section>
+
+{% if sale.returned %}
+<section class="section">
+  <header class="section-header"><h2>Devoluções</h2></header>
+  <div class="panel"><ul class="rows flush">
+    {% for return in sale.returns.all %}
+    <li><span>{% for item in return.items.all %}{{ item }}{% if not forloop.last %}, {% endif %}{% endfor %}<small>{{ return.created_at|date:"d/m/Y H:i" }}, por {{ return.user }}, em {{ return.get_method_display|lower }}. Motivo: {{ return.reason }}</small></span><span class="num">{{ return.total|brl }}</span></li>
+    {% endfor %}
+  </ul></div>
+</section>
+{% endif %}
 
 <section class="section">
   <header class="section-header"><h2>Pagamento</h2></header>

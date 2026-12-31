@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Devolver itens{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{{ sale.get_absolute_url }}">{{ sale }}</a></p>
+    <h1>Devolver itens</h1>
+    <p>Os produtos voltam ao estoque e o cliente recebe o valor que pagou por eles. Para devolver tudo, cancele a venda.</p>
+  </div>
+</header>
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  {{ form.seen }}
+  {% if form.errors %}<p class="message error" role="alert">Confira os dados e tente novamente.</p>{% endif %}
+  {% for error in form.non_field_errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Produto</th><th class="num">Pode devolver</th><th class="num">Valor pago</th><th class="num">Devolver</th></tr></thead>
+    <tbody>
+    {% for item, field in form.rows %}
+      <tr>
+        <td>{{ item.product }}<small>{{ item.product.sku }}</small></td>
+        <td class="num">{{ item.net_quantity }}</td>
+        <td class="num">{{ item.net_total|brl }}</td>
+        <td class="num"><label class="sr-only" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <fieldset>
+    <legend>Reembolso</legend>
+    <div class="fields">{% include "partials/field.html" with field=form.method %}{% include "partials/field.html" with field=form.reason %}</div>
+  </fieldset>
+  <div class="form-actions">
+    <button class="button">Registrar devolução</button>
+    <a class="button secondary" href="{{ sale.get_absolute_url }}">Voltar</a>
+  </div>
+</form>
+{% endblock %}

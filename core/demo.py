@@ -12,6 +12,7 @@ from core.money import CENT, ZERO
 from finance.models import Entry, PaymentMethod
 from finance.services import save_entry, settle
 from hr.models import Goal
+from hr.payroll import generate as generate_payroll
 from hr.services import close_month, month_after, statement
 from inventory.models import StockMovement
 from inventory.services import register_movement
@@ -27,6 +28,7 @@ from sales.services import (
     discount_limit,
     move_cash,
     open_session,
+    return_items,
 )
 
 # Quanto cada categoria (prefixo do SKU) vende em relação às outras.
@@ -36,7 +38,6 @@ POPULARITY = {
 
 MONTHLY_EXPENSES = [
     (5, "Aluguel da loja", Entry.Category.RENT, Decimal("4500.00")),
-    (5, "Folha de pagamento", Entry.Category.PAYROLL, Decimal("9800.00")),
     (10, "Energia, água e internet", Entry.Category.UTILITIES, Decimal("1180.00")),
     (15, "Anúncios em redes sociais", Entry.Category.MARKETING, Decimal("900.00")),
     (20, "Impostos do mês", Entry.Category.TAX, Decimal("3200.00")),
@@ -126,7 +127,24 @@ class StoreSimulation:
 
     # --- Vendas ---------------------------------------------------------------
 
+    def return_something(self, day):
+        """De vez em quando, um cliente devolve uma unidade comprada há poucos dias."""
+        if self.rng.random() > 0.06:
+            return
+        recent = Sale.objects.completed().filter(
+            returned=0, created_at__gte=self.at(day - timedelta(days=10), 0)
+        )
+        items = [sale.items.first() for sale in recent.order_by("pk") if sale.items.count() > 1]
+        if items:
+            item = self.rng.choice(items)
+            reason = self.rng.choice(("Cliente se arrependeu", "Não serviu no aparelho"))
+            when = self.at(day, 9, 5)
+            return_items(
+                item.sale, {item.pk: 1}, self.manager, method="pix", reason=reason, when=when
+            )
+
     def sell(self, day):
+        self.return_something(day)
         products = {p.pk: p for p in Product.objects.filter(sku__in=self.skus, is_active=True)}
         weights = {pk: POPULARITY[p.sku[:3]] for pk, p in products.items()}
         stock = {pk: product.stock for pk, product in products.items()}
@@ -283,6 +301,9 @@ class StoreSimulation:
     # --- Financeiro -----------------------------------------------------------
 
     def pay_bills(self, day):
+        if day.day == 1:
+            last_month = (day - timedelta(days=1)).replace(day=1)
+            generate_payroll(last_month, self.accountant, when=self.at(day, 9))
         for due_day, description, category, amount in MONTHLY_EXPENSES:
             if day.day == due_day:
                 variation = self.rng.randint(92, 110) if amount < 4000 else 100

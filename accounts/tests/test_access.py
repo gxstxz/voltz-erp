@@ -35,6 +35,7 @@ ACCESS = {
     "finance:cashflow": {Role.ADMIN, Role.MANAGER, Role.FINANCE},
     "hr:employee_list": {Role.ADMIN, Role.MANAGER, Role.FINANCE},
     "hr:employee_create": {Role.ADMIN, Role.MANAGER},
+    "hr:payroll": {Role.ADMIN, Role.MANAGER, Role.FINANCE},
     "hr:commission_list": {Role.ADMIN, Role.MANAGER, Role.SELLER, Role.FINANCE},
     "hr:commission_goals": {Role.ADMIN, Role.MANAGER},
     "partners:customer_list": {Role.ADMIN, Role.MANAGER, Role.SELLER, Role.FINANCE},

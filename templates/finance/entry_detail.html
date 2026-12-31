@@ -24,6 +24,10 @@
   <dl class="details">
     <div><dt>Categoria</dt><dd>{{ entry.get_category_display }}</dd></div>
     <div><dt>Vencimento</dt><dd>{{ entry.due_date|date:"d/m/Y" }}</dd></div>
+    {% if entry.fee %}
+    <div><dt>Taxa do cartão</dt><dd>{{ entry.fee|brl }}</dd></div>
+    <div><dt>Valor líquido</dt><dd>{{ entry.net_amount|brl }}</dd></div>
+    {% endif %}
     {% if entry.partner %}<div><dt>{% if entry.supplier %}Fornecedor{% else %}Cliente{% endif %}</dt><dd><a href="{{ entry.partner.get_absolute_url }}">{{ entry.partner }}</a></dd></div>{% endif %}
     {% if entry.source %}<div><dt>Origem</dt><dd><a href="{{ entry.source.get_absolute_url }}">{{ entry.source }}</a></dd></div>{% endif %}
     {% if entry.paid_on %}

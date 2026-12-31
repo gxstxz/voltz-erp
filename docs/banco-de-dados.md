@@ -30,12 +30,17 @@ erDiagram
     Customer |o--o{ Sale : "cliente"
     Sale ||--o{ SaleItem : "venda"
     Product ||--o{ SaleItem : "produto"
+    Sale ||--o{ SaleReturn : "venda"
+    SaleReturn ||--o{ SaleReturnItem : "devolução"
+    SaleItem ||--o{ SaleReturnItem : "item da venda"
     Employee ||--o{ CategoryRate : "funcionário"
     Category ||--o{ CategoryRate : "categoria"
     Employee ||--o{ CommissionClosing : "funcionário"
     CommissionClosing ||--o{ CommissionItem : "fechamento de comissão"
     Sale ||--o{ CommissionItem : "venda"
     Employee ||--o{ Goal : "funcionário"
+    Payroll ||--o{ PayrollItem : "folha de pagamento"
+    Employee ||--o{ PayrollItem : "funcionário"
 ```
 
 ## Sistema (`core`)
@@ -64,6 +69,9 @@ erDiagram
         char city "cidade"
         char state "UF"
         decimal max_seller_discount "desconto máximo do vendedor (%)"
+        decimal debit_fee "taxa do débito (%)"
+        decimal credit_fee "taxa do crédito à vista (%)"
+        decimal installment_fee "taxa do crédito parcelado (%)"
     }
 ```
 
@@ -251,6 +259,7 @@ erDiagram
         char category "categoria"
         char description "descrição"
         decimal amount "valor"
+        decimal fee "taxa do cartão"
         date due_date "vencimento"
         bigint supplier_id FK "fornecedor"
         bigint customer_id FK "cliente"
@@ -280,6 +289,10 @@ erDiagram
     User |o--o{ Sale : "usuário"
     Sale ||--o{ SaleItem : "venda"
     Product ||--o{ SaleItem : "produto"
+    Sale ||--o{ SaleReturn : "venda"
+    User ||--o{ SaleReturn : "usuário"
+    SaleReturn ||--o{ SaleReturnItem : "devolução"
+    SaleItem ||--o{ SaleReturnItem : "item da venda"
     CashMovement {
         bigint id PK "ID"
         bigint session_id FK "caixa"
@@ -318,6 +331,7 @@ erDiagram
         decimal discount "desconto"
         decimal total
         decimal change "troco"
+        decimal returned "devolvido"
         datetime canceled_at "cancelada em"
         bigint canceled_by_id FK "usuário"
         char cancel_reason "motivo do cancelamento"
@@ -330,6 +344,25 @@ erDiagram
         decimal unit_price "preço unitário"
         decimal unit_cost "custo unitário"
         decimal discount "desconto"
+        decimal total
+        positiveinteger returned_quantity "quantidade devolvida"
+        decimal returned_discount "desconto devolvido"
+        decimal returned_total "valor devolvido"
+    }
+    SaleReturn {
+        bigint id PK "ID"
+        bigint sale_id FK "venda"
+        bigint user_id FK "usuário"
+        datetime created_at "data"
+        char reason "motivo"
+        char method "forma da devolução"
+        decimal total "valor devolvido"
+    }
+    SaleReturnItem {
+        bigint id PK "ID"
+        bigint sale_return_id FK "devolução"
+        bigint item_id FK "item da venda"
+        positiveinteger quantity "quantidade"
         decimal total
     }
 ```
@@ -346,6 +379,9 @@ erDiagram
     Sale ||--o{ CommissionItem : "venda"
     User |o--o| Employee : "usuário do sistema"
     Employee ||--o{ Goal : "funcionário"
+    User ||--o{ Payroll : "gerada por"
+    Payroll ||--o{ PayrollItem : "folha de pagamento"
+    Employee ||--o{ PayrollItem : "funcionário"
     CategoryRate {
         bigint id PK "ID"
         bigint employee_id FK "funcionário"
@@ -369,6 +405,7 @@ erDiagram
         boolean is_reversal "estorno"
         decimal base "valor vendido"
         decimal amount "comissão"
+        json rates "percentuais"
     }
     Employee {
         bigint id PK "ID"
@@ -389,5 +426,21 @@ erDiagram
         bigint employee_id FK "funcionário"
         date month "mês"
         decimal amount "meta"
+    }
+    Payroll {
+        bigint id PK "ID"
+        date month "mês"
+        decimal total
+        bigint created_by_id FK "gerada por"
+        datetime created_at "gerada em"
+        datetime canceled_at "desfeita em"
+    }
+    PayrollItem {
+        bigint id PK "ID"
+        bigint payroll_id FK "folha de pagamento"
+        bigint employee_id FK "funcionário"
+        decimal salary "salário mensal"
+        positivesmallinteger days "dias"
+        decimal amount "valor"
     }
 ```

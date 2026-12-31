@@ -9,9 +9,11 @@ import tempfile
 import zipfile
 from contextlib import closing
 from pathlib import Path
+from unittest import skipUnless
 
 from django.conf import settings
 from django.core.management import CommandError, call_command
+from django.db import connection
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
 
@@ -19,6 +21,7 @@ from catalog.models import Brand
 from core.management.commands import db_diagram
 
 
+@skipUnless(connection.vendor == "sqlite", "O backup é próprio do SQLite.")
 class BackupTests(TransactionTestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

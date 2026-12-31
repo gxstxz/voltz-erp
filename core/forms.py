@@ -74,6 +74,7 @@ class StoreSettingsForm(SectionedFormMixin, forms.ModelForm):
         ("Loja", ["name", "cnpj", "phone", "email"]),
         ("Endereço", ["address", "city", "state"]),
         ("Vendas", ["max_seller_discount"]),
+        ("Taxas da operadora de cartão", ["debit_fee", "credit_fee", "installment_fee"]),
     ]
 
     class Meta:
@@ -87,5 +88,13 @@ class StoreSettingsForm(SectionedFormMixin, forms.ModelForm):
             "city",
             "state",
             "max_seller_discount",
+            "debit_fee",
+            "credit_fee",
+            "installment_fee",
         ]
-        localized_fields = ["max_seller_discount"]
+        localized_fields = [
+            "max_seller_discount",
+            "debit_fee",
+            "credit_fee",
+            "installment_fee",
+        ]

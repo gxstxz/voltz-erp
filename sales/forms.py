@@ -6,7 +6,7 @@ from core.forms import SectionedFormMixin
 from finance.models import PaymentMethod
 
 from .models import CashMovement
-from .services import MAX_INSTALLMENTS, POS_METHODS, PaymentInput
+from .services import MAX_INSTALLMENTS, POS_METHODS, PaymentInput, refund_methods
 
 
 def money_field(label, minimum="0", **kwargs):
@@ -52,6 +52,38 @@ class CloseSessionForm(SectionedFormMixin, forms.Form):
 class CancelSaleForm(SectionedFormMixin, forms.Form):
     reason = forms.CharField(label="Motivo", max_length=200)
     fieldsets = [("Cancelamento", ["reason"])]
+
+
+class ReturnForm(forms.Form):
+    """Uma quantidade por item da venda, mais a forma e o motivo."""
+
+    # Total já devolvido quando a página abriu: evita registrar a mesma devolução duas vezes.
+    seen = forms.DecimalField(widget=forms.HiddenInput)
+    method = forms.ChoiceField(label="Devolver o valor em")
+    reason = forms.CharField(label="Motivo", max_length=200)
+
+    def __init__(self, *args, sale, **kwargs):
+        # Sugere a forma em que a maior parte foi paga.
+        paid = max(sale.payments.all(), key=lambda payment: payment.amount)
+        kwargs["initial"] = {"seen": sale.returned, "method": paid.method}
+        super().__init__(*args, **kwargs)
+        self.fields["method"].choices = [(m.value, m.label) for m in refund_methods(sale)]
+        self.items = {f"item_{item.pk}": item for item in sale.items.all()}
+        for name, item in self.items.items():
+            self.fields[name] = forms.IntegerField(
+                label=f"Devolver {item.product}",
+                required=False,
+                min_value=0,
+                max_value=item.net_quantity,
+                disabled=not item.net_quantity,
+                widget=forms.NumberInput(attrs={"placeholder": "0"}),
+            )
+
+    def rows(self):
+        return [(item, self[name]) for name, item in self.items.items()]
+
+    def quantities(self):
+        return {item.pk: self.cleaned_data[name] or 0 for name, item in self.items.items()}
 
 
 # --- Dados enviados pelo PDV em JSON --------------------------------------

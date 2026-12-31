@@ -8,10 +8,10 @@ ERP para uma loja fictícia de eletrônicos e acessórios, feito com Django. Re�
 
 ## O que o sistema faz
 
-- **Vendas:** PDV em tela cheia com leitor de código de barras, atalhos de teclado, desconto com limite por perfil, pagamento dividido, troco e comprovante. Abertura e fechamento de caixa, com sangria e suprimento.
+- **Vendas:** PDV em tela cheia com leitor de código de barras, atalhos de teclado, desconto com limite por perfil, pagamento dividido, troco e comprovante. Devolução parcial ou cancelamento com estorno. Abertura e fechamento de caixa, com sangria e suprimento.
 - **Estoque e compras:** saldo por movimentação, custo médio, alerta de reposição, pedidos de compra com recebimento parcial.
-- **Financeiro:** contas a pagar e a receber, parcelas, vencidos e fluxo de caixa com previsão.
-- **Equipe:** funcionários, metas e comissões com percentual por categoria e fechamento mensal.
+- **Financeiro:** contas a pagar e a receber, parcelas, taxas de cartão, vencidos e fluxo de caixa com previsão.
+- **Equipe:** funcionários, folha de pagamento, metas e comissões com percentual por categoria e fechamento mensal.
 - **Relatórios:** vendas, margem e ROI, giro de estoque, resultado do período e desempenho por vendedor. Todos têm escolha de período, versão para impressão e exportação em CSV.
 - **Controle:** cinco perfis de acesso e registro de quem fez o quê.
 
@@ -84,6 +84,8 @@ O [diagrama do banco de dados](docs/banco-de-dados.md) é gerado a partir dos mo
 - **Venda atômica** ([sales/services.py](sales/services.py)). Estoque, pagamento, caixa e financeiro são gravados juntos ou nada é gravado. Preço, desconto e troco são recalculados no servidor.
 - **Sem venda duplicada**: cada carrinho tem um identificador, então repetir o envio após uma queda de rede devolve a venda já registrada.
 - **Cancelamento por estorno**: o estoque volta, as parcelas em aberto são canceladas e o que já foi recebido gera um lançamento inverso.
+- **Devolução parcial sem perder centavos**: o valor de cada item considera o desconto da venda e tudo o que já foi devolvido. Os testes verificam que devolver e depois cancelar termina sempre em zero, em todas as formas de pagamento.
+- **Diferença de caixa no financeiro**: a falta vira despesa e a sobra vira receita no fechamento.
 - **Cadastros são inativados, não apagados**, para preservar o histórico.
 - **Somas em centavos**: o SQLite guarda decimais como ponto flutuante, por isso toda soma feita pelo banco é arredondada ([core/money.py](core/money.py)).
 
@@ -92,8 +94,9 @@ O [diagrama do banco de dados](docs/banco-de-dados.md) é gerado a partir dos mo
 - **Custo médio ponderado** recalculado a cada recebimento de compra, com arredondamento em centavos.
 - **Margem e ROI históricos** ([reports/services.py](reports/services.py)). Cada item vendido guarda o preço e o custo do dia, então mudar o cadastro não altera meses passados. ROI é o lucro bruto dividido pelo custo do que foi vendido.
 - **Giro sobre o estoque médio**, ponderado pelo tempo a partir das movimentações, e não só pelo saldo do dia.
+- **Taxa de cartão por parcela**, com o percentual vigente no dia da venda. O fluxo de caixa prevê o valor líquido e o Resultado mostra o custo das taxas.
 - **Resultado por competência**: a despesa entra pelo vencimento e a mercadoria só vira custo quando é vendida. O fluxo de caixa mostra o dinheiro que de fato entrou e saiu.
-- **Comissão congelada no fechamento** ([hr/services.py](hr/services.py)). No mês aberto ela é calculada na hora; ao fechar, vira uma conta a pagar. Venda cancelada depois disso é descontada no fechamento seguinte.
+- **Comissão congelada no fechamento** ([hr/services.py](hr/services.py)). No mês aberto ela é calculada na hora; ao fechar, vira uma conta a pagar. Venda cancelada ou com devolução depois disso é descontada no fechamento seguinte.
 
 **Segurança e uso**
 
@@ -109,12 +112,9 @@ O [diagrama do banco de dados](docs/banco-de-dados.md) é gerado a partir dos mo
 
 ## Limitações
 
-- Pagamentos são apenas registrados: não há integração com operadora de cartão nem cálculo de taxas.
-- O comprovante não tem valor fiscal, e o sistema não emite nota.
-- A folha de pagamento mensal é lançada à mão como despesa.
-- O PostgreSQL está previsto na configuração, mas ainda não foi testado.
-- Não há devolução parcial: para devolver um item, a venda inteira é cancelada.
-- A diferença apurada no fechamento do caixa é registrada, mas não gera lançamento financeiro.
+- Os pagamentos são registrados, mas não cobrados: a integração com uma operadora de cartão exige contrato e CNPJ, e a loja é fictícia. As taxas são calculadas.
+- O comprovante não tem valor fiscal. Emitir nota exige certificado digital e credenciamento na Secretaria da Fazenda.
+- A folha soma os salários brutos. Não calcula INSS, FGTS, horas extras nem rescisão.
 
 De segurança:
 
@@ -130,7 +130,7 @@ De segurança:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-São 139 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, o backup, a configuração de produção e um fluxo completo, da compra ao relatório.
+São 157 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, o backup, a configuração de produção e um fluxo completo, da compra ao relatório. A cada envio, o GitHub roda todos em SQLite e em PostgreSQL.
 
 ## Cópia de segurança
 
@@ -157,4 +157,4 @@ O certificado HTTPS fica em um proxy à frente, como Caddy ou Nginx, que precisa
 
 ## Configuração
 
-As opções estão em [.env.example](.env.example). O padrão é SQLite; para PostgreSQL, instale `psycopg[binary]` e defina `DB_ENGINE=postgresql` com os dados de conexão.
+As opções estão em [.env.example](.env.example). O padrão é SQLite; para PostgreSQL, instale `requirements-postgres.txt` e defina `DB_ENGINE=postgresql` com os dados de conexão.

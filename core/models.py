@@ -38,6 +38,9 @@ class RecordModel(TimeStampedModel):
         super().save(*args, **kwargs)
 
 
+CARD_FEE_VALIDATORS = [MinValueValidator(0), MaxValueValidator(30)]
+
+
 class StoreSettings(models.Model):
     """Dados da loja. Existe uma única linha, com pk=1."""
 
@@ -56,6 +59,28 @@ class StoreSettings(models.Model):
         default=5,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
         help_text="Gerentes e administradores não têm limite.",
+    )
+    debit_fee = models.DecimalField(
+        "taxa do débito (%)",
+        max_digits=4,
+        decimal_places=2,
+        default=0,
+        validators=CARD_FEE_VALIDATORS,
+    )
+    credit_fee = models.DecimalField(
+        "taxa do crédito à vista (%)",
+        max_digits=4,
+        decimal_places=2,
+        default=0,
+        validators=CARD_FEE_VALIDATORS,
+    )
+    installment_fee = models.DecimalField(
+        "taxa do crédito parcelado (%)",
+        max_digits=4,
+        decimal_places=2,
+        default=0,
+        validators=CARD_FEE_VALIDATORS,
+        help_text="Taxas cobradas pela operadora do cartão. Valem para as próximas vendas.",
     )
 
     class Meta:
@@ -86,6 +111,7 @@ class AuditLog(models.Model):
         CLOSE = "close", "Encerrou"
         SETTLE = "settle", "Quitou"
         REOPEN = "reopen", "Reabriu"
+        RETURN = "return", "Registrou devolução"
         LOGIN = "login", "Entrou"
         LOGOUT = "logout", "Saiu"
         LOGIN_FAILED = "login_failed", "Errou a senha"

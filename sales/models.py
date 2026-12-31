@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib.contenttypes.fields import GenericRelation
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from django.urls import reverse
 from django.utils import timezone
 
@@ -35,6 +35,10 @@ class CashSession(models.Model):
         "dinheiro contado", max_digits=12, decimal_places=2, null=True, blank=True
     )
     notes = models.CharField("observações", max_length=200, blank=True)
+
+    entries = GenericRelation(
+        Entry, content_type_field="source_type", object_id_field="source_id"
+    )
 
     class Meta:
         verbose_name = "caixa"
@@ -115,6 +119,10 @@ class SaleQuerySet(models.QuerySet):
     def completed(self):
         return self.filter(status=Sale.Status.COMPLETED)
 
+    def net_total(self):
+        """Total vendido, sem o que os clientes devolveram."""
+        return to_cents(self.aggregate(total=Sum(F("total") - F("returned")))["total"])
+
 
 class Sale(models.Model):
     class Status(models.TextChoices):
@@ -146,6 +154,7 @@ class Sale(models.Model):
     discount = models.DecimalField("desconto", max_digits=14, decimal_places=2, default=ZERO)
     total = models.DecimalField("total", max_digits=14, decimal_places=2)
     change = models.DecimalField("troco", max_digits=12, decimal_places=2, default=ZERO)
+    returned = models.DecimalField("devolvido", max_digits=14, decimal_places=2, default=ZERO)
 
     canceled_at = models.DateTimeField("cancelada em", null=True, blank=True)
     canceled_by = models.ForeignKey(
@@ -183,12 +192,16 @@ class Sale(models.Model):
         return self.status == self.Status.CANCELED
 
     @property
+    def net_total(self):
+        return self.total - self.returned
+
+    @property
     def cost(self):
-        return sum((item.unit_cost * item.quantity for item in self.items.all()), ZERO)
+        return sum((item.unit_cost * item.net_quantity for item in self.items.all()), ZERO)
 
     @property
     def profit(self):
-        return self.total - self.cost
+        return self.net_total - self.cost
 
 
 class SaleItem(models.Model):
@@ -204,6 +217,14 @@ class SaleItem(models.Model):
     # Parte do desconto da venda que coube a este item.
     discount = models.DecimalField("desconto", max_digits=14, decimal_places=2, default=ZERO)
     total = models.DecimalField("total", max_digits=14, decimal_places=2)
+    # Soma das devoluções deste item. Os relatórios usam sempre os valores líquidos.
+    returned_quantity = models.PositiveIntegerField("quantidade devolvida", default=0)
+    returned_discount = models.DecimalField(
+        "desconto devolvido", max_digits=14, decimal_places=2, default=ZERO
+    )
+    returned_total = models.DecimalField(
+        "valor devolvido", max_digits=14, decimal_places=2, default=ZERO
+    )
 
     class Meta:
         verbose_name = "item da venda"
@@ -214,6 +235,9 @@ class SaleItem(models.Model):
                 condition=Q(quantity__gt=0, discount__gte=0, total__gte=0),
                 name="sale_item_values_valid",
             ),
+            models.CheckConstraint(
+                condition=Q(returned_quantity__lte=F("quantity")), name="sale_item_return_limit"
+            ),
         ]
 
     def __str__(self):
@@ -222,6 +246,14 @@ class SaleItem(models.Model):
     @property
     def gross(self):
         return self.quantity * self.unit_price
+
+    @property
+    def net_quantity(self):
+        return self.quantity - self.returned_quantity
+
+    @property
+    def net_total(self):
+        return self.total - self.returned_total
 
 
 class Payment(models.Model):
@@ -245,3 +277,51 @@ class Payment(models.Model):
     def __str__(self):
         suffix = f" em {self.installments}x" if self.installments > 1 else ""
         return f"{self.get_method_display()}{suffix}"
+
+
+class SaleReturn(models.Model):
+    """Devolução de parte dos itens de uma venda. Para devolver tudo, a venda é cancelada."""
+
+    sale = models.ForeignKey(
+        Sale, on_delete=models.PROTECT, related_name="returns", verbose_name="venda"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, verbose_name="usuário"
+    )
+    created_at = models.DateTimeField("data", default=timezone.now)
+    reason = models.CharField("motivo", max_length=200)
+    method = models.CharField("forma da devolução", max_length=10, choices=PaymentMethod)
+    total = models.DecimalField("valor devolvido", max_digits=14, decimal_places=2)
+
+    class Meta:
+        verbose_name = "devolução"
+        verbose_name_plural = "devoluções"
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(total__gt=0), name="sale_return_total_positive")
+        ]
+
+    def __str__(self):
+        return f"Devolução da {self.sale}"
+
+
+class SaleReturnItem(models.Model):
+    sale_return = models.ForeignKey(
+        SaleReturn, on_delete=models.PROTECT, related_name="items", verbose_name="devolução"
+    )
+    item = models.ForeignKey(
+        SaleItem, on_delete=models.PROTECT, related_name="+", verbose_name="item da venda"
+    )
+    quantity = models.PositiveIntegerField("quantidade")
+    total = models.DecimalField("total", max_digits=14, decimal_places=2)
+
+    class Meta:
+        verbose_name = "item devolvido"
+        verbose_name_plural = "itens devolvidos"
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="sale_return_quantity_positive")
+        ]
+
+    def __str__(self):
+        return f"{self.quantity} × {self.item.product}"

@@ -11,9 +11,10 @@ from accounts.mixins import CapabilityRequiredMixin
 from core.crud import CreatePage, ListPage, ToggleActiveView, UpdatePage
 from finance.cashflow import parse_month
 
-from . import services
+from . import payroll, services
 from .forms import EmployeeForm, GoalsForm
-from .models import CommissionClosing, Employee
+from .models import CommissionClosing, Employee, Payroll
+from .payroll import PayrollError
 from .services import CommissionError
 
 # --- Funcionários --------------------------------------------------------
@@ -178,3 +179,52 @@ class CommissionReopenView(CommissionView):
         else:
             messages.success(request, "Fechamento desfeito. O mês voltou a ficar em aberto.")
         return HttpResponseRedirect(closing.get_absolute_url())
+
+
+# --- Folha de pagamento --------------------------------------------------
+
+
+class PayrollView(CapabilityRequiredMixin, View):
+    capability = "hr.view"
+
+    def get(self, request):
+        month = parse_month(request.GET.get("mes", ""), timezone.localdate())
+        sheet = payroll.sheet(month)
+        context = {
+            "sheet": sheet,
+            "can_generate": not sheet.payroll and sheet.items and month <= timezone.localdate(),
+            "manual_entries": [] if sheet.payroll else payroll.manual_entries(month),
+            "due_date": payroll.fifth_business_day(services.month_after(month)),
+            **month_context(month),
+        }
+        return render(request, "hr/payroll.html", context)
+
+
+class PayrollGenerateView(CapabilityRequiredMixin, View):
+    http_method_names = ["post"]
+    capability = "hr.payroll"
+
+    def post(self, request):
+        month = parse_month(request.POST.get("mes", ""), timezone.localdate())
+        try:
+            created = payroll.generate(month, request.user)
+        except PayrollError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"{created} gerada. A conta a pagar foi criada.")
+        return HttpResponseRedirect(f"{reverse('hr:payroll')}?mes={month:%Y-%m}")
+
+
+class PayrollCancelView(CapabilityRequiredMixin, View):
+    http_method_names = ["post"]
+    capability = "hr.payroll"
+
+    def post(self, request, pk):
+        current = get_object_or_404(Payroll, pk=pk)
+        try:
+            payroll.cancel(current, request.user)
+        except PayrollError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, "Folha desfeita. A conta a pagar foi cancelada.")
+        return HttpResponseRedirect(current.get_absolute_url())

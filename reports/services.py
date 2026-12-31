@@ -1,6 +1,6 @@
 """Cálculos dos indicadores e relatórios. Só leitura: nada aqui altera dados.
 
-Vendas canceladas ficam de fora de tudo. Custo e preço são os gravados na venda,
+Vendas canceladas e itens devolvidos ficam de fora de tudo, desde o dia da venda. Custo e preço são os gravados na venda,
 então mudar o cadastro de um produto não altera o resultado de meses passados.
 """
 
@@ -23,10 +23,14 @@ from sales.models import Payment, Sale, SaleItem
 
 _MONEY = DecimalField(max_digits=20, decimal_places=2)
 _TOTALS = {
-    "revenue": Sum("total"),
-    "cost": Sum(ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY)),
-    "discount": Sum("discount"),
-    "quantity": Sum("quantity"),
+    "revenue": Sum(F("total") - F("returned_total")),
+    "cost": Sum(
+        ExpressionWrapper(
+            (F("quantity") - F("returned_quantity")) * F("unit_cost"), output_field=_MONEY
+        )
+    ),
+    "discount": Sum(F("discount") - F("returned_discount")),
+    "quantity": Sum(F("quantity") - F("returned_quantity")),
     "sales": Count("sale", distinct=True),
 }
 
@@ -89,10 +93,17 @@ class Result:
 
 def _items(period):
     return SaleItem.objects.filter(
+        returned_quantity__lt=F("quantity"),
         sale__status=Sale.Status.COMPLETED,
         sale__created_at__gte=period.starts_at,
         sale__created_at__lt=period.ends_at,
     ).order_by()
+
+
+def _sales(period):
+    return Sale.objects.completed().filter(
+        created_at__gte=period.starts_at, created_at__lt=period.ends_at
+    )
 
 
 def totals(period):
@@ -118,18 +129,22 @@ def by_seller(period):
 
 
 def by_payment_method(period):
+    sales = _sales(period)
     rows = (
-        Payment.objects.filter(
-            sale__status=Sale.Status.COMPLETED,
-            sale__created_at__gte=period.starts_at,
-            sale__created_at__lt=period.ends_at,
-        )
+        Payment.objects.filter(sale__in=sales)
         .order_by()
         .values("method")
         .annotate(total=Sum("amount"))
     )
     methods = [(PaymentMethod(row["method"]).label, to_cents(row["total"])) for row in rows]
-    return sorted(methods, key=lambda pair: -pair[1])
+    methods.sort(key=lambda pair: -pair[1])
+    returned = to_cents(sales.aggregate(total=Sum("returned"))["total"])
+    return methods + [("Devolvido aos clientes", -returned)] if returned else methods
+
+
+def card_fees(period):
+    """Taxas de cartão das vendas do período, inclusive das parcelas a receber."""
+    return to_cents(_sales(period).aggregate(total=Sum("entries__fee"))["total"])
 
 
 # --- Evolução no tempo ---------------------------------------------------
@@ -288,12 +303,13 @@ def stock_report(period):
 class IncomeStatement:
     sales: Result
     losses: Decimal
+    card_fees: Decimal
     other_income: Decimal
     expenses: list  # [(categoria, valor)]
 
     @property
     def total_expenses(self):
-        return sum((amount for _, amount in self.expenses), ZERO)
+        return self.card_fees + sum((amount for _, amount in self.expenses), ZERO)
 
     @property
     def net(self):
@@ -339,6 +355,7 @@ def income_statement(period):
     return IncomeStatement(
         sales=totals(period),
         losses=ZERO - to_cents(adjusted["total"]),
+        card_fees=card_fees(period),
         other_income=sum((total for _, total in amounts[Entry.Kind.RECEIVABLE]), ZERO),
         expenses=sorted(amounts[Entry.Kind.PAYABLE], key=lambda pair: -pair[1]),
     )

@@ -7,7 +7,7 @@
       <td>{{ entry.get_category_display }}</td>
       <td class="nowrap">{{ entry.due_date|date:"d/m/Y" }}</td>
       <td>{% include "finance/_status.html" %}</td>
-      <td class="num"><strong>{{ entry.amount|brl }}</strong></td>
+      <td class="num"><strong>{{ entry.amount|brl }}</strong>{% if entry.fee %}<small>líquido {{ entry.net_amount|brl }}</small>{% endif %}</td>
       {% if can_manage %}<td class="actions">{% if entry.is_open %}<a href="{% url 'finance:entry_settle' entry.pk %}">{% if entry.kind == 'payable' %}Pagar{% else %}Receber{% endif %}</a>{% endif %}</td>{% endif %}
     </tr>
   {% endfor %}

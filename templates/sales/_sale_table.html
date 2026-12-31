@@ -8,7 +8,7 @@
       <td>{{ sale.seller }}</td>
       <td>{% for payment in sale.payments.all %}{{ payment }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
       <td class="num">{% if sale.discount %}{{ sale.discount|brl }}{% else %}–{% endif %}</td>
-      <td class="num"><strong>{{ sale.total|brl }}</strong></td>
+      <td class="num"><strong>{{ sale.total|brl }}</strong>{% if sale.returned %}<small>devolvido {{ sale.returned|brl }}</small>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>

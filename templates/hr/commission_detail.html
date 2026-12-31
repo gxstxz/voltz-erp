@@ -32,7 +32,7 @@
   <h2>Como o total foi calculado</h2>
   <ul class="rows">
     <li><span>Comissão das vendas do mês</span><span class="num">{{ statement.commission|brl }}</span></li>
-    {% for item in statement.reversals %}<li><span>Estorno: <a href="{{ item.sale.get_absolute_url }}">{{ item.sale }}</a>, cancelada depois do fechamento</span><span class="num">{{ item.amount|brl }}</span></li>{% endfor %}
+    {% for item in statement.reversals %}<li><span>Estorno: <a href="{{ item.sale.get_absolute_url }}">{{ item.sale }}</a>, {% if item.sale.is_canceled %}cancelada{% else %}com devolução{% endif %} depois do fechamento</span><span class="num">{{ item.amount|brl }}</span></li>{% endfor %}
     {% if statement.previous_balance %}<li><span>Saldo negativo do fechamento anterior</span><span class="num">{{ statement.previous_balance|brl }}</span></li>{% endif %}
     <li><strong>Total</strong><strong class="num">{{ statement.total|brl }}</strong></li>
   </ul>
@@ -52,7 +52,7 @@
     <tbody>
     {% for item in statement.items %}
       <tr>
-        <td class="nowrap"><a class="strong" href="{{ item.sale.get_absolute_url }}">{{ item.sale.number }}</a>{% if item.sale.is_canceled %} <span class="badge warn">Cancelada depois</span>{% endif %}</td>
+        <td class="nowrap"><a class="strong" href="{{ item.sale.get_absolute_url }}">{{ item.sale.number }}</a>{% if item.sale.is_canceled %} <span class="badge warn">Cancelada depois</span>{% elif item.sale.returned %} <span class="badge">Com devolução</span>{% endif %}</td>
         <td class="nowrap">{{ item.sale.created_at|date:"d/m/Y H:i" }}</td>
         <td class="num">{{ item.base|brl }}</td>
         <td class="num">{{ item.amount|brl }}</td>

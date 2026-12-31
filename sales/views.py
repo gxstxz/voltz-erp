@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django import forms
 from django.contrib import messages
-from django.db.models import Count, F, Q, Sum
+from django.db.models import F, Q
 from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,6 +17,7 @@ from catalog.models import Product
 from core.crud import ListPage
 from core.models import StoreSettings
 from core.search import filter_by_words
+from core.templatetags.ui import brl
 from core.text import format_document
 from finance.models import PaymentMethod
 from partners.models import Customer
@@ -27,6 +28,7 @@ from .forms import (
     CashMovementForm,
     CloseSessionForm,
     OpenSessionForm,
+    ReturnForm,
     parse_sale_payload,
 )
 from .models import CashSession, Sale
@@ -214,10 +216,10 @@ class SaleListView(ListPage):
     def get_stats(self):
         today = Sale.objects.visible_to(self.request.user).completed()
         today = today.filter(created_at__date=timezone.localdate())
-        total = today.aggregate(total=Sum("total"), count=Count("pk"))
-        average = total["total"] / total["count"] if total["count"] else None
+        total, count = today.net_total(), today.count()
+        average = total / count if count else None
         return [
-            ("Vendido hoje", total["total"] or 0, "?periodo=0"),
+            ("Vendido hoje", total, "?periodo=0"),
             ("Ticket médio hoje", average, None),
         ]
 
@@ -231,7 +233,7 @@ class SaleDetailView(CapabilityRequiredMixin, DetailView):
         return (
             Sale.objects.visible_to(self.request.user)
             .select_related("customer", "seller", "session", "canceled_by")
-            .prefetch_related("items__product", "payments")
+            .prefetch_related("items__product", "payments", "returns__items__item__product", "returns__user")
         )
 
 
@@ -272,6 +274,50 @@ class SaleCancelView(CapabilityRequiredMixin, View):
             "back_label": "Voltar",
         }
         return render(self.request, "core/form.html", context)
+
+
+class SaleReturnView(CapabilityRequiredMixin, View):
+    capability = "sales.cancel"
+
+    def dispatch(self, request, *args, **kwargs):
+        self.sale = None
+        return super().dispatch(request, *args, **kwargs)
+
+    def load(self):
+        sales = Sale.objects.prefetch_related("items__product", "payments")
+        self.sale = get_object_or_404(sales, pk=self.kwargs["pk"])
+
+    def get(self, request, pk):
+        self.load()
+        if self.sale.is_canceled:
+            messages.error(request, "Esta venda foi cancelada.")
+            return HttpResponseRedirect(self.sale.get_absolute_url())
+        return self.show(ReturnForm(sale=self.sale))
+
+    def post(self, request, pk):
+        self.load()
+        form = ReturnForm(request.POST, sale=self.sale)
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                done = services.return_items(
+                    self.sale,
+                    form.quantities(),
+                    request.user,
+                    method=data["method"],
+                    reason=data["reason"],
+                    expected_returned=data["seen"],
+                )
+            except SaleError as error:
+                form.add_error(None, str(error))
+            else:
+                text = f"Devolução registrada: {brl(done.total)}. O estoque foi atualizado."
+                messages.success(request, text)
+                return HttpResponseRedirect(self.sale.get_absolute_url())
+        return self.show(form)
+
+    def show(self, form):
+        return render(self.request, "sales/sale_return.html", {"sale": self.sale, "form": form})
 
 
 # --- Caixa ---------------------------------------------------------------
@@ -432,7 +478,7 @@ class SessionCloseView(SessionFormView):
             self.session, data["counted_amount"], self.request.user, notes=data["notes"]
         )
         if session.difference:
-            messages.warning(self.request, "Caixa fechado com diferença. Confira o resumo.")
+            messages.warning(self.request, "Caixa fechado com diferença, já lançada no financeiro. Confira o resumo.")
         else:
             messages.success(self.request, "Caixa fechado. Os valores conferem.")
         return HttpResponseRedirect(session.get_absolute_url())

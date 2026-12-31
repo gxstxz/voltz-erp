@@ -84,7 +84,9 @@ class SalesReportView(ReportView):
     page_title = "Vendas"
     slug = "vendas"
     description = "Quanto a loja vendeu ao longo do período."
-    notes = ["Vendas canceladas não entram em nenhum relatório."]
+    notes = [
+        "Vendas canceladas e itens devolvidos não entram em nenhum relatório, nem no dia da venda."
+    ]
 
     def build(self):
         total = services.totals(self.period)
@@ -250,6 +252,7 @@ class IncomeReportView(ReportView):
         "Fluxo de caixa, que mostra só o dinheiro que já entrou ou saiu.",
         "Comprar mercadoria não é despesa aqui: o custo só aparece quando o produto é vendido.",
         "Aporte de capital não é receita e fica de fora.",
+        "As taxas de cartão entram na data da venda, mesmo que as parcelas ainda não tenham caído.",
         "Perdas e ajustes são saídas manuais e diferenças de inventário, pelo custo.",
     ]
 
@@ -269,11 +272,13 @@ class IncomeReportView(ReportView):
         ]
         if result.losses:
             lines.append(line("Perdas e ajustes de estoque", -result.losses))
+        if result.card_fees:
+            lines.append(line("Taxas de cartão", -result.card_fees))
         if result.other_income:
             lines.append(line("Outras receitas", result.other_income))
         lines += [line(label, -amount) for label, amount in result.expenses]
         lines.append(line("Resultado do período", result.net, True))
-        has_data = sales.sales or result.expenses or result.losses or result.other_income
+        has_data = sales.sales or result.total_expenses or result.losses or result.other_income
         return {
             "stats": [
                 ("Faturamento", brl(sales.revenue)),

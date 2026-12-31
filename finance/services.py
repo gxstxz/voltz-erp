@@ -1,14 +1,15 @@
 """Regras das contas a pagar e a receber."""
 
+from collections import defaultdict
 from datetime import timedelta
-from decimal import ROUND_DOWN
+from decimal import ROUND_DOWN, ROUND_HALF_UP
 
 from django.db import transaction
 from django.utils import timezone
 
 from core import audit
-from core.models import AuditLog
-from core.money import CENT
+from core.models import AuditLog, StoreSettings
+from core.money import CENT, ZERO
 
 from .models import Entry, PaymentMethod
 
@@ -52,7 +53,7 @@ def settle(entry, user, *, paid_on, method, paid_amount=None):
         raise FinanceError("A data da quitação não pode estar no futuro.")
     entry.status = Status.PAID
     entry.paid_on = paid_on
-    entry.paid_amount = entry.amount if paid_amount is None else paid_amount
+    entry.paid_amount = entry.net_amount if paid_amount is None else paid_amount
     entry.method = method
     entry.save(update_fields=["status", "paid_on", "paid_amount", "method"])
     audit.record(user, AuditLog.Action.SETTLE, entry)
@@ -115,20 +116,68 @@ def create_commission_payable(closing, user, *, due_date, when=None):
     )
 
 
-def cancel_commission_payable(closing):
-    """Cancela a conta de um fechamento desfeito. Se já foi paga, recusa."""
-    entry = closing.entries.select_for_update().first()
+def create_payroll_payable(payroll, user, *, due_date, when=None):
+    return Entry.objects.create(
+        kind=Kind.PAYABLE,
+        category=Category.PAYROLL,
+        description=str(payroll),
+        amount=payroll.total,
+        due_date=due_date,
+        source=payroll,
+        created_by=user,
+        created_at=when or timezone.now(),
+    )
+
+
+def cancel_source_payable(source):
+    """Cancela a conta de uma comissão ou folha desfeita. Se já foi paga, recusa."""
+    entry = source.entries.select_for_update().first()
     if entry is None:
         return
     if entry.status == Status.PAID:
-        raise FinanceError("Esta comissão já foi paga. Desfaça a quitação da conta antes.")
+        raise FinanceError(f"{source} já foi paga. Desfaça a quitação da conta antes.")
     entry.status = Status.CANCELED
     entry.save(update_fields=["status"])
+
+
+def create_cash_difference(session, user, *, when=None):
+    """Lança a falta (despesa) ou a sobra (receita) apurada ao fechar um caixa."""
+    if not session.difference:
+        return None
+    today = timezone.localdate(when)
+    is_shortage = session.difference < 0
+    return Entry.objects.create(
+        kind=Kind.PAYABLE if is_shortage else Kind.RECEIVABLE,
+        category=Category.CASH_DIFFERENCE,
+        description=f"{'Falta' if is_shortage else 'Sobra'} no {session}, {session.user}",
+        amount=abs(session.difference),
+        due_date=today,
+        status=Status.PAID,
+        paid_on=today,
+        paid_amount=abs(session.difference),
+        method=PaymentMethod.CASH,
+        locked=True,
+        source=session,
+        created_by=user,
+        created_at=when or timezone.now(),
+    )
+
+
+def card_fee(amount, method, installments, store):
+    """Taxa da operadora sobre uma parcela, com o percentual vigente na venda."""
+    if method == PaymentMethod.DEBIT:
+        rate = store.debit_fee
+    elif method == PaymentMethod.CREDIT:
+        rate = store.credit_fee if installments == 1 else store.installment_fee
+    else:
+        return ZERO
+    return (amount * rate / 100).quantize(CENT, ROUND_HALF_UP)
 
 
 def create_sale_receivables(sale, payments, user):
     """Recebimentos da venda: crédito fica em aberto por parcela, o resto entra na hora."""
     sold_on = timezone.localdate(sale.created_at)
+    store = StoreSettings.load()
     common = {
         "kind": Kind.RECEIVABLE,
         "category": Category.SALE,
@@ -139,13 +188,15 @@ def create_sale_receivables(sale, payments, user):
     }
     for payment in payments:
         if payment.method != PaymentMethod.CREDIT:
+            fee = card_fee(payment.amount, payment.method, 1, store)
             Entry.objects.create(
                 description=f"{sale}, {payment.get_method_display().lower()}",
                 amount=payment.amount,
+                fee=fee,
                 due_date=sold_on,
                 status=Status.PAID,
                 paid_on=sold_on,
-                paid_amount=payment.amount,
+                paid_amount=payment.amount - fee,
                 method=payment.method,
                 locked=True,
                 **common,
@@ -156,34 +207,93 @@ def create_sale_receivables(sale, payments, user):
             Entry.objects.create(
                 description=f"{sale}, crédito {number}/{payment.installments}",
                 amount=share,
+                fee=card_fee(share, payment.method, payment.installments, store),
                 due_date=sold_on + timedelta(days=30 * number),
                 **common,
             )
 
 
-def reverse_sale(sale, user, *, when=None):
-    """Cancela o que a venda ainda ia receber e devolve o que já foi recebido."""
+def _pay_customer(sale, user, description, amount, method, when):
     today = timezone.localdate(when)
-    for entry in list(sale.entries.select_for_update().order_by("pk")):
-        if entry.is_open:
-            entry.status = Status.CANCELED
-            entry.save(update_fields=["status"])
+    return Entry.objects.create(
+        kind=Kind.PAYABLE,
+        category=Category.REFUND,
+        description=description,
+        amount=amount,
+        due_date=today,
+        status=Status.PAID,
+        paid_on=today,
+        paid_amount=amount,
+        method=method,
+        locked=True,
+        customer=sale.customer,
+        source=sale,
+        created_by=user,
+        created_at=when or timezone.now(),
+    )
+
+
+def refund_items(sale, amount, method, user, *, when=None):
+    """Valor devolvido ao cliente por parte dos itens. As parcelas da venda não mudam."""
+    return _pay_customer(sale, user, f"Devolução de itens da {sale}", amount, method, when)
+
+
+def reverse_sale(sale, user, *, when=None):
+    """Cancela o que a venda ainda ia receber e devolve o que já foi recebido.
+
+    Desconta o que já tinha sido devolvido por itens, para que a venda cancelada
+    termine sempre em zero. Devolve quanto precisa sair da gaveta, em dinheiro.
+    """
+    entries = list(sale.entries.select_for_update().order_by("pk"))
+    refunded = defaultdict(lambda: ZERO)
+    received, canceled = [], []
+    for entry in entries:
+        if entry.kind == Kind.PAYABLE:
+            refunded[entry.method] += entry.paid_amount
+        elif entry.is_open:
+            canceled.append(entry)
         elif entry.status == Status.PAID:
-            entry.locked = True
-            entry.save(update_fields=["locked"])
-            Entry.objects.create(
-                kind=Kind.PAYABLE,
-                category=Category.REFUND,
-                description=f"Estorno de {entry.description}",
-                amount=entry.paid_amount,
-                due_date=today,
-                status=Status.PAID,
-                paid_on=today,
-                paid_amount=entry.paid_amount,
-                method=entry.method,
-                locked=True,
-                customer=sale.customer,
-                source=sale,
-                created_by=user,
-                created_at=when or timezone.now(),
-            )
+            received.append(entry)
+
+    # O que já voltou ao cliente abate primeiro a mesma forma de pagamento.
+    to_return = {}
+    for entry in received:
+        used = min(entry.paid_amount, refunded[entry.method])
+        refunded[entry.method] -= used
+        to_return[entry.pk] = entry.paid_amount - used
+    on_card = min(refunded[PaymentMethod.CREDIT], sum((e.amount for e in canceled), ZERO))
+    refunded[PaymentMethod.CREDIT] -= on_card
+    rest = sum(refunded.values(), ZERO)
+    for entry in received:
+        used = min(to_return[entry.pk], rest)
+        to_return[entry.pk] -= used
+        rest -= used
+
+    from_drawer = ZERO
+    for entry in received:
+        amount = to_return[entry.pk]
+        # Só o dinheiro recebido no PDV esteve na gaveta; ele já nasce quitado e travado.
+        if entry.locked and entry.method == PaymentMethod.CASH:
+            from_drawer += amount
+        entry.locked = True
+        entry.save(update_fields=["locked"])
+        if amount:
+            _pay_customer(sale, user, f"Estorno de {entry.description}", amount, entry.method, when)
+    for entry in canceled:
+        entry.status = Status.CANCELED
+        entry.save(update_fields=["status"])
+
+    # A loja devolveu itens por conta de parcelas que não vai mais receber.
+    if on_card + rest:
+        Entry.objects.create(
+            kind=Kind.RECEIVABLE,
+            category=Category.REFUND,
+            description=f"Acerto da operadora, {sale}",
+            amount=on_card + rest,
+            due_date=max([e.due_date for e in canceled] + [timezone.localdate(when)]),
+            customer=sale.customer,
+            source=sale,
+            created_by=user,
+            created_at=when or timezone.now(),
+        )
+    return from_drawer

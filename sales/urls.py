@@ -13,6 +13,7 @@ urlpatterns = [
     path("vendas/<int:pk>/", views.SaleDetailView.as_view(), name="sale_detail"),
     path("vendas/<int:pk>/comprovante/", views.SaleReceiptView.as_view(), name="sale_receipt"),
     path("vendas/<int:pk>/cancelar/", views.SaleCancelView.as_view(), name="sale_cancel"),
+    path("vendas/<int:pk>/devolver/", views.SaleReturnView.as_view(), name="sale_return"),
     path("caixa/", views.SessionListView.as_view(), name="session_list"),
     path("caixa/abrir/", views.SessionOpenView.as_view(), name="session_open"),
     path("caixa/movimento/", views.SessionMovementView.as_view(), name="session_movement"),

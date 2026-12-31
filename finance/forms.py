@@ -55,7 +55,7 @@ class SettleForm(SectionedFormMixin, forms.Form):
         max_digits=14,
         decimal_places=2,
         localize=True,
-        help_text="Altere se houve juros, multa ou desconto.",
+        help_text="Altere se houve juros, multa ou desconto. A taxa do cartão já foi descontada.",
     )
     method = forms.ChoiceField(label="Forma", choices=PaymentMethod.choices)
 
@@ -69,7 +69,7 @@ class SettleForm(SectionedFormMixin, forms.Form):
         )
         kwargs["initial"] = {
             "paid_on": timezone.localdate(),
-            "paid_amount": entry.amount,
+            "paid_amount": entry.net_amount,
             "method": method,
         }
         super().__init__(*args, **kwargs)

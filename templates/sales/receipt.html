@@ -32,6 +32,12 @@
     {% for payment in sale.payments.all %}<tr><td>{{ payment }}</td><td>{{ payment.amount|brl }}</td></tr>{% endfor %}
     {% if sale.change %}<tr><td>Troco</td><td>{{ sale.change|brl }}</td></tr>{% endif %}
   </table>
+  {% if sale.returned and not sale.is_canceled %}
+  <table>
+    {% for return in sale.returns.all %}{% for item in return.items.all %}<tr><td>Devolvido: {{ item }}</td><td>-{{ item.total|brl }}</td></tr>{% endfor %}{% endfor %}
+    <tr class="total"><td>Total após devoluções</td><td>{{ sale.net_total|brl }}</td></tr>
+  </table>
+  {% endif %}
   <footer>Obrigado pela preferência!<br><strong>Documento sem valor fiscal</strong></footer>
 </main>
 <p class="actions"><button type="button" data-print>Imprimir</button></p>

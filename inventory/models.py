@@ -16,6 +16,7 @@ class StockMovement(models.Model):
         PURCHASE = "purchase", "Compra"
         SALE = "sale", "Venda"
         SALE_CANCEL = "sale_cancel", "Cancelamento de venda"
+        SALE_RETURN = "sale_return", "Devolução de cliente"
         ENTRY = "entry", "Entrada manual"
         EXIT = "exit", "Saída manual"
         COUNT = "count", "Ajuste de inventário"

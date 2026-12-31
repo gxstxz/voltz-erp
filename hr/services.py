@@ -4,11 +4,13 @@ Mês aberto: a comissão é calculada na hora, com os percentuais atuais.
 Mês fechado: os valores ficam gravados e viram uma conta a pagar.
 """
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from core import audit
@@ -97,14 +99,46 @@ def _open_sales(employee):
     )
 
 
+def _commission(sale, rate_of):
+    """Comissão sobre o que restou da venda. `rate_of` dá o percentual de cada item."""
+    shares = (item.net_total * rate_of(item) / 100 for item in sale.items.all())
+    return sum(shares, ZERO).quantize(CENT, ROUND_HALF_UP)
+
+
 def _pending_reversals(employee):
-    """Vendas canceladas depois que a comissão delas foi fechada."""
+    """Descontos por cancelamento ou devolução feitos depois de a comissão ser fechada.
+
+    Compara o que já foi pago por venda com o que seria devido hoje, então várias
+    devoluções da mesma venda são descontadas uma única vez cada.
+    """
     lines = CommissionItem.objects.filter(closing__employee=employee, closing__canceled_at=None)
-    return (
-        lines.filter(is_reversal=False, amount__gt=0, sale__status=Sale.Status.CANCELED)
-        .exclude(sale__in=lines.filter(is_reversal=True).values("sale"))
+    discounted = defaultdict(lambda: [ZERO, ZERO])
+    for sale, base, amount in lines.filter(is_reversal=True).values_list("sale", "base", "amount"):
+        discounted[sale][0] += base
+        discounted[sale][1] += amount
+
+    changed = Q(sale__status=Sale.Status.CANCELED) | Q(sale__returned__gt=0)
+    result = []
+    for line in (
+        lines.filter(changed, is_reversal=False, amount__gt=0)
         .select_related("sale")
-    )
+        .prefetch_related("sale__items")
+    ):
+        sale = line.sale
+        if sale.is_canceled:
+            base, due = ZERO, ZERO
+        elif line.rates:
+            base = sale.net_total
+            due = _commission(sale, lambda item, rates=line.rates: Decimal(rates[str(item.pk)]))
+        else:
+            # Fechamento antigo, sem os percentuais guardados: desconta em proporção.
+            base = sale.net_total
+            due = (line.amount * base / line.base).quantize(CENT, ROUND_HALF_UP)
+        before = discounted[sale.pk]
+        base, amount = base - line.base - before[0], due - line.amount - before[1]
+        if base or amount:
+            result.append(CommissionItem(sale=sale, is_reversal=True, base=base, amount=amount))
+    return result
 
 
 def _first_open_month(employee):
@@ -130,14 +164,16 @@ def statement(employee, month, *, today=None):
         created_at__date__gte=month, created_at__date__lt=month_after(month)
     )
     for sale in sales.order_by("created_at", "pk").prefetch_related("items__product"):
-        shares = (
-            item.total * rates.get(item.product.category_id, employee.commission_rate) / 100
+        used = {
+            item.pk: rates.get(item.product.category_id, employee.commission_rate)
             for item in sale.items.all()
-        )
-        amount = sum(shares, ZERO)
+        }
         result.items.append(
             CommissionItem(
-                sale=sale, base=sale.total, amount=amount.quantize(CENT, ROUND_HALF_UP)
+                sale=sale,
+                base=sale.net_total,
+                amount=_commission(sale, lambda item, used=used: used[item.pk]),
+                rates={str(pk): str(rate) for pk, rate in used.items()},
             )
         )
 
@@ -145,10 +181,7 @@ def statement(employee, month, *, today=None):
     last = _active_closings(employee).first()
     first_open = _first_open_month(employee)
     if last and month > last.month and (first_open is None or month <= first_open):
-        result.reversals = [
-            CommissionItem(sale=line.sale, is_reversal=True, base=-line.base, amount=-line.amount)
-            for line in _pending_reversals(employee)
-        ]
+        result.reversals = _pending_reversals(employee)
         result.previous_balance = min(last.total, ZERO)
     return result
 
@@ -225,7 +258,7 @@ def cancel_closing(closing, user):
     if _active_closings(closing.employee).first() != closing:
         raise CommissionError("Só é possível desfazer o fechamento mais recente.")
     try:
-        finance.cancel_commission_payable(closing)
+        finance.cancel_source_payable(closing)
     except FinanceError as error:
         raise CommissionError(str(error)) from error
     closing.canceled_at = timezone.now()
