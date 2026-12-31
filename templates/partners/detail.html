@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ object }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{{ list_url }}">{{ list_label }}</a></p>
+    <h1>{{ object }}{% if not object.is_active %} <span class="badge">Inativo</span>{% endif %}</h1>
+    {% if object.trade_name %}<p>{{ object.name }}</p>{% endif %}
+  </div>
+  {% if can_manage %}<a class="button" href="{% url update_url_name object.pk %}">Editar</a>{% endif %}
+</header>
+<section class="panel">
+  <dl class="details">
+    {% if customer %}
+    <div><dt>Tipo</dt><dd>{{ customer.get_person_type_display }}</dd></div>
+    <div><dt>CPF/CNPJ</dt><dd>{{ customer.document|document|default:"–" }}</dd></div>
+    <div><dt>Data de nascimento</dt><dd>{{ customer.birth_date|date:"d/m/Y"|default:"–" }}</dd></div>
+    {% else %}
+    <div><dt>CNPJ</dt><dd>{{ supplier.cnpj|document|default:"–" }}</dd></div>
+    <div><dt>Contato</dt><dd>{{ supplier.contact_name|default:"–" }}</dd></div>
+    <div><dt>Prazo de pagamento</dt><dd>{{ supplier.payment_days }} dias</dd></div>
+    {% endif %}
+    <div><dt>Telefone</dt><dd>{{ object.phone|phone|default:"–" }}</dd></div>
+    <div><dt>E-mail</dt><dd>{% if object.email %}<a href="mailto:{{ object.email }}">{{ object.email }}</a>{% else %}–{% endif %}</dd></div>
+    <div><dt>Endereço</dt><dd>{% for line in object.address_lines %}{{ line }}<br>{% empty %}–{% endfor %}{% if object.zip_code %}CEP {{ object.zip_code|zip_code }}{% endif %}</dd></div>
+    <div><dt>Cadastrado em</dt><dd>{{ object.created_at|date:"d/m/Y" }}</dd></div>
+  </dl>
+  {% if object.notes %}<p class="prose">{{ object.notes|linebreaksbr }}</p>{% endif %}
+</section>
+{% if sales is not None %}
+<section class="section">
+  <header class="section-header"><h2>Últimas compras</h2></header>
+  {% if sales %}<div class="table-wrap">{% include "sales/_sale_table.html" with object_list=sales hide_customer=True %}</div>
+  {% else %}<p class="panel">Nenhuma compra registrada.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

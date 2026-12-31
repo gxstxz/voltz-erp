@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header"><div><h1>{{ page_title }}</h1>{% if page_subtitle %}<p>{{ page_subtitle }}</p>{% endif %}</div></header>
+<form method="post" class="form"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} novalidate>
+  {% csrf_token %}
+  {% if form.errors %}<p class="message error" role="alert">Confira os campos destacados e salve novamente.</p>{% endif %}
+  {% for error in form.non_field_errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  {% for title, fields in form.sections %}
+  <fieldset>
+    <legend>{{ title }}</legend>
+    <div class="fields">{% for field in fields %}{% include "partials/field.html" %}{% endfor %}</div>
+  </fieldset>
+  {% endfor %}
+  <div class="form-actions">
+    <button class="button">{{ submit_label|default:"Salvar" }}</button>
+    <a class="button secondary" href="{{ cancel_url }}">{{ back_label|default:"Cancelar" }}</a>
+  </div>
+</form>
+{% endblock %}

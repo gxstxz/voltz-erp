@@ -1,0 +1,15 @@
+<table>
+  <thead><tr><th>Venda</th>{% if not hide_customer %}<th>Cliente</th>{% endif %}<th>Vendedor</th><th>Pagamento</th><th class="num">Desconto</th><th class="num">Total</th></tr></thead>
+  <tbody>
+  {% for sale in object_list %}
+    <tr{% if sale.is_canceled %} class="inactive"{% endif %}>
+      <td><a class="strong" href="{{ sale.get_absolute_url }}">{{ sale.number }}</a>{% if sale.is_canceled %} <span class="badge">Cancelada</span>{% endif %}<small>{{ sale.created_at|date:"d/m/Y H:i" }}</small></td>
+      {% if not hide_customer %}<td>{{ sale.customer|default:"Sem cadastro" }}</td>{% endif %}
+      <td>{{ sale.seller }}</td>
+      <td>{% for payment in sale.payments.all %}{{ payment }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+      <td class="num">{% if sale.discount %}{{ sale.discount|brl }}{% else %}–{% endif %}</td>
+      <td class="num"><strong>{{ sale.total|brl }}</strong></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

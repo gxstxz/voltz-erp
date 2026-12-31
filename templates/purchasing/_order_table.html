@@ -1,0 +1,15 @@
+<table>
+  <thead><tr><th>Pedido</th><th>Fornecedor</th><th>Situação</th><th>Previsão</th><th class="num">Total</th>{% if can_manage %}<th><span class="sr-only">Ações</span></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for order in object_list %}
+    <tr>
+      <td><a class="strong" href="{{ order.get_absolute_url }}">{{ order }}</a><small>{{ order.created_at|date:"d/m/Y" }}</small></td>
+      <td>{{ order.supplier }}</td>
+      <td>{% include "purchasing/_status.html" %}</td>
+      <td class="nowrap">{{ order.expected_date|date:"d/m/Y"|default:"–" }}</td>
+      <td class="num"><strong>{{ order.total_amount|brl }}</strong></td>
+      {% if can_manage %}<td class="actions">{% if order.is_receivable %}<a href="{% url 'purchasing:order_receive' order.pk %}">Receber</a>{% elif order.is_editable %}<a href="{% url 'purchasing:order_update' order.pk %}">Editar</a>{% endif %}</td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

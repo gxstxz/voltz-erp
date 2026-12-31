@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Acesso não permitido{% endblock %}
+{% block content %}
+<div class="empty">
+  <h1>Acesso não permitido</h1>
+  <p>Seu perfil não inclui esta área. Se precisar dela, fale com um administrador.</p>
+  <p><a class="button" href="{% url 'core:dashboard' %}">Voltar ao início</a></p>
+</div>
+{% endblock %}

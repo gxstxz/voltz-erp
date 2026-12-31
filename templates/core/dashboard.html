@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load l10n %}
+{% block title %}Início{% endblock %}
+{% block scripts %}{% if indicators %}{% include "reports/_scripts.html" %}{% endif %}{% endblock %}
+{% block content %}
+<header class="page-header"><div>
+  <h1>Olá, {{ request.user.first_name|default:request.user.username }}</h1>
+  {% now "l, j \d\e F \d\e Y" as today %}<p>{{ today|lower|capfirst }}</p>
+</div></header>
+
+{% if indicators %}
+{% include "reports/_period_form.html" %}
+<div class="stats">
+  {% for item in indicators %}
+  <a class="stat" href="{{ item.url }}"><span>{{ item.label }}</span><strong>{{ item.value }}</strong>
+    {% if item.delta is not None %}<small class="delta {% if item.delta > 0 %}up{% elif item.delta < 0 %}down{% endif %}">{% if item.delta > 0 %}▲ Subiu{% elif item.delta < 0 %}▼ Caiu{% else %}Variou{% endif %} {{ item.delta_text }}</small>{% endif %}
+    {% if item.note %}<small>{{ item.note }}</small>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% if has_deltas %}<p class="help stats-note">Comparação com {{ period.previous_label }}.</p>{% endif %}
+<div class="charts">
+  {% for chart in charts %}{% with n=forloop.counter|stringformat:"d" %}{% with chart_id="grafico-"|add:n %}{% include "reports/_chart.html" with show_table=True %}{% endwith %}{% endwith %}{% endfor %}
+</div>
+<h2 class="block-title">Situação de hoje</h2>
+{% endif %}
+
+{% if money_cards %}
+<div class="stats">
+  {% for label, value, url in money_cards %}
+  <a class="stat" href="{{ url }}"><span>{{ label }}</span><strong>{{ value|brl }}</strong></a>
+  {% endfor %}
+  {% if indicators %}{% for card in cards %}
+  <a class="stat" href="{{ card.url }}"><span>{{ card.label }}</span><strong>{{ card.value }}</strong></a>
+  {% endfor %}{% endif %}
+</div>
+{% endif %}
+
+{% if cards and not indicators %}
+<div class="stats">
+  {% for card in cards %}
+  <a class="stat" href="{{ card.url }}"><span>{{ card.label }}</span><strong>{{ card.value }}</strong></a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="columns">
+  {% if show_low_stock %}
+  <section class="panel wide">
+    <h2>Precisam de reposição</h2>
+    <ul class="rows">
+      {% for product in low_stock %}
+      <li><a href="{{ product.get_absolute_url }}">{{ product }}</a><small>mínimo {{ product.min_stock }}</small><span class="num"><span class="badge warn">{{ product.stock }} em estoque</span></span></li>
+      {% empty %}<li>Todos os produtos estão acima do estoque mínimo.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if not indicators %}
+  <section class="panel">
+    <h2>Produtos recentes</h2>
+    <ul class="rows">
+      {% for product in recent_products %}
+      <li><a href="{{ product.get_absolute_url }}">{{ product }}</a><small>{{ product.category }}</small><span class="num">{{ product.price|brl }}</span></li>
+      {% empty %}<li>Nenhum produto cadastrado ainda.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>Produtos por categoria</h2>
+    <ul class="rows">
+      {% for category in categories %}
+      <li><a href="{% url 'catalog:product_list' %}?categoria={{ category.pk|unlocalize }}">{{ category }}</a><span class="num">{{ category.total }}</span></li>
+      {% empty %}<li>Nenhuma categoria cadastrada ainda.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if activity %}
+  <section class="panel wide">
+    <header class="section-header"><h2>Atividade recente</h2><a href="{% url 'core:audit_list' %}">Ver tudo</a></header>
+    <ul class="rows">
+      {% for log in activity %}
+      <li><span><strong>{{ log.actor }}</strong> {{ log.get_action_display|lower }} {{ log.entity }} “{{ log.object_label }}”</span><small>{{ log.created_at|date:"d/m/Y H:i" }}</small></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

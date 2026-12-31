@@ -1,0 +1,18 @@
+{% load l10n %}<form class="filters period-form" method="get" data-period-form>
+  <label class="filter"><span>Período</span>
+    <select name="periodo">
+      {% for value, text in presets %}<option value="{{ value }}"{% if value == period.key %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="filter" data-custom><span>De</span><input type="date" name="de" value="{{ period.start|date:'Y-m-d' }}"></label>
+  <label class="filter" data-custom><span>Até</span><input type="date" name="ate" value="{{ period.end|date:'Y-m-d' }}"></label>
+  {% for name, label, choices, selected in options %}
+  <label class="filter"><span>{{ label }}</span>
+    <select name="{{ name }}">
+      {% for value, text in choices %}<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <button class="button secondary" data-custom>Aplicar</button>
+  <span class="period-range">{{ period.label }}</span>
+</form>

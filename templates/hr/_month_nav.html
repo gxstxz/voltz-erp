@@ -1,0 +1,5 @@
+<nav class="month-nav" aria-label="Mês">
+  <a class="button secondary" href="?mes={{ previous_month|date:'Y-m' }}" aria-label="Mês anterior">‹</a>
+  <strong>{{ month|date:"F \d\e Y"|capfirst }}</strong>
+  <a class="button secondary" href="?mes={{ next_month|date:'Y-m' }}" aria-label="Próximo mês">›</a>
+</nav>

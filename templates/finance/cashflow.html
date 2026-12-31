@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Fluxo de caixa{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>Fluxo de caixa</h1>
+    <p>Somente valores que já entraram ou saíram. Saldo atual da empresa: <strong>{{ balance|brl }}</strong></p>
+  </div>
+  <nav class="month-nav" aria-label="Mês">
+    <a class="button secondary" href="?mes={{ previous_month|date:'Y-m' }}" aria-label="Mês anterior">‹</a>
+    <strong>{{ flow.first_day|date:"F \d\e Y"|capfirst }}</strong>
+    <a class="button secondary" href="?mes={{ next_month|date:'Y-m' }}" aria-label="Próximo mês">›</a>
+  </nav>
+</header>
+
+<div class="stats">
+  <div class="stat"><span>Saldo no início do mês</span><strong>{{ flow.opening|brl }}</strong></div>
+  <div class="stat"><span>Entradas</span><strong>{{ flow.income|brl }}</strong></div>
+  <div class="stat"><span>Saídas</span><strong>{{ flow.expense|brl }}</strong></div>
+  <div class="stat"><span>Saldo no fim do período</span><strong>{{ flow.closing|brl }}</strong></div>
+</div>
+
+{% if flow.forecast %}
+<section class="panel">
+  <h2>Previsão até o fim do mês</h2>
+  <ul class="rows">
+    <li><span>Saldo atual</span><span class="num">{{ balance|brl }}</span></li>
+    <li><span>Contas a receber em aberto</span><span class="num">{{ flow.forecast.to_receive|brl }}</span></li>
+    <li><span>Contas a pagar em aberto</span><span class="num">-{{ flow.forecast.to_pay|brl }}</span></li>
+    <li><strong>Saldo previsto</strong><strong class="num">{{ flow.forecast.balance|brl }}</strong></li>
+  </ul>
+  <p class="help">Inclui as contas vencidas e ainda não quitadas.</p>
+</section>
+{% endif %}
+
+<div class="columns section">
+  <section>
+    <header class="section-header"><h2>Dia a dia</h2></header>
+    {% if flow.days %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Dia</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Saldo</th></tr></thead>
+      <tbody>
+      {% for day in flow.days %}
+        <tr><td>{{ day.date|date:"d/m, D" }}</td><td class="num">{{ day.income|brl }}</td><td class="num">{{ day.expense|brl }}</td><td class="num"><strong>{{ day.balance|brl }}</strong></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="panel">Nenhum valor entrou ou saiu neste mês.</p>{% endif %}
+  </section>
+  <section>
+    <header class="section-header"><h2>Por categoria</h2></header>
+    <div class="panel"><ul class="rows flush">
+      {% for category in flow.categories %}
+      <li><span>{{ category.label }}</span><span class="num">{% if not category.is_income %}-{% endif %}{{ category.total|brl }}</span></li>
+      {% empty %}<li>Sem movimento.</li>{% endfor %}
+    </ul></div>
+  </section>
+</div>
+{% endblock %}

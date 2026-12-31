@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}PDV{% endblock %}
+{% block body %}
+<link rel="stylesheet" href="{% static 'css/pos.css' %}">
+<div class="pos" id="pos">
+  {% csrf_token %}
+  <header class="pos-bar">
+    <a class="logo" href="{% url 'core:dashboard' %}"><span class="logo-mark">{% icon "bolt" %}</span>{{ store.name }}</a>
+    <span class="pos-operator">{{ request.user }}</span>
+    <a href="{{ session.get_absolute_url }}">{{ session }}</a>
+    <button class="icon-button" type="button" data-theme-toggle aria-label="Alternar tema claro e escuro" title="Alternar tema">{% icon "theme" %}</button>
+    <a href="{% url 'core:dashboard' %}">Sair do PDV</a>
+  </header>
+
+  <main class="pos-main">
+    {% include "partials/messages.html" %}
+    <label class="search">{% icon "search" %}<span class="sr-only">Buscar produto</span>
+      <input type="search" name="produto" id="product-search" placeholder="Nome, SKU ou código de barras (F2)" autocomplete="off" autofocus>
+    </label>
+    <div class="pos-products" id="products" aria-live="polite"></div>
+  </main>
+
+  <section class="pos-cart" aria-label="Carrinho">
+    <div class="pos-customer">
+      <div id="customer-chosen" hidden><span>Cliente <strong id="customer-name"></strong></span><button type="button" class="icon-button" id="customer-clear" aria-label="Remover cliente">{% icon "close" %}</button></div>
+      <div id="customer-picker">
+        <input type="text" id="customer-search" placeholder="Cliente, opcional (F4)" aria-label="Buscar cliente" autocomplete="off">
+        <ul id="customer-results" hidden></ul>
+      </div>
+    </div>
+    <ul class="pos-items" id="cart"></ul>
+    <div class="pos-totals">
+      <div><span>Subtotal</span><span id="subtotal"></span></div>
+      <div class="pos-discount">
+        <label for="discount">Desconto (F8)</label>
+        <input type="text" id="discount" inputmode="decimal" autocomplete="off" placeholder="0">
+        <select id="discount-type" aria-label="Tipo de desconto"><option value="value">R$</option><option value="percent">%</option></select>
+      </div>
+      <div class="pos-total"><span>Total</span><strong id="total"></strong></div>
+      <p class="pos-warning" id="cart-warning" role="status"></p>
+      <button type="button" class="button" id="checkout">Receber (F9)</button>
+      <button type="button" class="link-button" id="cart-clear">Limpar carrinho</button>
+    </div>
+  </section>
+</div>
+
+<dialog id="payment-dialog" aria-labelledby="payment-title">
+  <form id="payment-form">
+    <h1 id="payment-title">Receber <span id="payment-total"></span></h1>
+    <div class="methods" id="methods">
+      <button type="button" class="button secondary" data-method="cash">1. Dinheiro</button>
+      <button type="button" class="button secondary" data-method="pix">2. Pix</button>
+      <button type="button" class="button secondary" data-method="debit">3. Débito</button>
+      <button type="button" class="button secondary" data-method="credit">4. Crédito</button>
+    </div>
+    <ul class="payments" id="payments"></ul>
+    <p class="balance" id="balance" role="status"></p>
+    <p class="message error" id="payment-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button class="button" id="confirm">Concluir venda</button>
+      <button type="button" class="button secondary" data-close-dialog>Voltar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="done-dialog" aria-labelledby="done-title">
+  <h1 id="done-title">Venda concluída</h1>
+  <p id="done-number"></p>
+  <p class="done-change" id="done-change" hidden>Troco <strong></strong></p>
+  <div class="form-actions">
+    <button type="button" class="button" id="new-sale">Nova venda</button>
+    <a class="button secondary" id="done-receipt" target="_blank" rel="noopener">{% icon "print" %}Comprovante</a>
+  </div>
+</dialog>
+{{ config|json_script:"pos-config" }}
+<script src="{% static 'js/pos.js' %}" defer></script>
+{% endblock %}

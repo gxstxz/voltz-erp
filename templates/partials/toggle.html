@@ -1,0 +1,3 @@
+<form method="post" action="{{ toggle_url }}"{% if object.is_active %} data-confirm="Inativar {{ object }}? O histórico é mantido e você pode reativar depois."{% endif %}>
+  {% csrf_token %}<button class="link-button">{% if object.is_active %}Inativar{% else %}Reativar{% endif %}</button>
+</form>

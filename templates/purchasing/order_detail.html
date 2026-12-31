@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ order }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{% url 'purchasing:order_list' %}">Compras</a></p>
+    <h1>{{ order }} {% include "purchasing/_status.html" %}</h1>
+    <p>{{ order.supplier }}</p>
+  </div>
+  {% if can.purchases_manage %}
+  <div class="button-row">
+    {% if order.is_editable %}
+    <form method="post" action="{% url 'purchasing:order_send' order.pk %}" data-confirm="Marcar o pedido como enviado? Depois disso ele não pode mais ser editado.">{% csrf_token %}<button class="button">Marcar como enviado</button></form>
+    <a class="button secondary" href="{% url 'purchasing:order_update' order.pk %}">Editar</a>
+    {% endif %}
+    {% if order.is_receivable %}<a class="button" href="{% url 'purchasing:order_receive' order.pk %}">Receber mercadoria</a>{% endif %}
+    {% if order.is_cancelable %}
+    <form method="post" action="{% url 'purchasing:order_cancel' order.pk %}" data-confirm="{% if order.status == 'partial' %}Encerrar o pedido? O que já foi recebido permanece no estoque e o restante deixa de ser esperado.{% else %}Cancelar o pedido {{ order }}?{% endif %}">{% csrf_token %}<button class="button secondary">{% if order.status == 'partial' %}Encerrar pedido{% else %}Cancelar pedido{% endif %}</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+<section class="panel">
+  <dl class="details">
+    <div><dt>Criado por</dt><dd>{{ order.created_by }}</dd></div>
+    <div><dt>Criado em</dt><dd>{{ order.created_at|date:"d/m/Y H:i" }}</dd></div>
+    <div><dt>Enviado em</dt><dd>{{ order.sent_at|date:"d/m/Y H:i"|default:"–" }}</dd></div>
+    <div><dt>Previsão de entrega</dt><dd>{{ order.expected_date|date:"d/m/Y"|default:"–" }}</dd></div>
+  </dl>
+  {% if order.notes %}<p class="prose">{{ order.notes|linebreaksbr }}</p>{% endif %}
+</section>
+
+<section class="section">
+  <header class="section-header"><h2>Produtos</h2></header>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Produto</th><th class="num">Pedido</th><th class="num">Recebido</th><th class="num">Custo unitário</th><th class="num">Total</th></tr></thead>
+    <tbody>
+    {% for item in order.items.all %}
+      <tr>
+        <td><a class="strong" href="{{ item.product.get_absolute_url }}">{{ item.product }}</a><small>{{ item.product.sku }}</small></td>
+        <td class="num">{{ item.quantity }}</td>
+        <td class="num">{{ item.received }}</td>
+        <td class="num">{{ item.unit_cost|brl }}</td>
+        <td class="num">{{ item.total|brl }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="4">Total do pedido</td><td class="num">{{ order.total|brl }}</td></tr></tfoot>
+  </table></div>
+</section>
+
+{% if order.receipts.all %}
+<section class="section">
+  <header class="section-header"><h2>Recebimentos</h2></header>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Data</th><th>Nota fiscal</th><th>Itens recebidos</th>{% if can.finance_view %}<th>Conta a pagar</th>{% endif %}<th>Responsável</th></tr></thead>
+    <tbody>
+    {% for receipt in order.receipts.all %}
+      <tr>
+        <td class="nowrap">{{ receipt.created_at|date:"d/m/Y H:i" }}</td>
+        <td>{{ receipt.invoice_number|default:"–" }}</td>
+        <td>{% for movement in receipt.movements.all %}{{ movement.quantity }} × {{ movement.product }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+        {% if can.finance_view %}<td>{% for entry in receipt.entries.all %}<a href="{{ entry.get_absolute_url }}">{{ entry.amount|brl }}</a><small>vence em {{ entry.due_date|date:"d/m/Y" }}</small>{% empty %}–{% endfor %}</td>{% endif %}
+        <td>{{ receipt.user }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

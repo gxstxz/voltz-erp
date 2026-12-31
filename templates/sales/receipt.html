@@ -1,0 +1,39 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comprovante {{ sale.number }}</title>
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/receipt.css' %}">
+  <script src="{% static 'js/app.js' %}" defer></script>
+</head>
+<body>
+<main class="receipt">
+  <header>
+    <strong>{{ store.name }}</strong>
+    {% if store.cnpj %}<span>CNPJ {{ store.cnpj|document }}</span>{% endif %}
+    {% if store.address %}<span>{{ store.address }}{% if store.city %}, {{ store.city }}/{{ store.state }}{% endif %}</span>{% endif %}
+    {% if store.phone %}<span>{{ store.phone|phone }}</span>{% endif %}
+  </header>
+  <p>{{ sale }}<br>{{ sale.created_at|date:"d/m/Y H:i" }}<br>Vendedor: {{ sale.seller }}{% if sale.customer %}<br>Cliente: {{ sale.customer }}{% if sale.customer.document %}<br>CPF/CNPJ: {{ sale.customer.document|document }}{% endif %}{% endif %}</p>
+  {% if sale.is_canceled %}<p class="canceled">VENDA CANCELADA</p>{% endif %}
+  <table>
+    {% for item in sale.items.all %}
+    <tr><td colspan="2">{{ item.product }}</td></tr>
+    <tr><td>{{ item.quantity }} × {{ item.unit_price|brl }}</td><td>{{ item.gross|brl }}</td></tr>
+    {% endfor %}
+  </table>
+  <table>
+    {% if sale.discount %}<tr><td>Subtotal</td><td>{{ sale.subtotal|brl }}</td></tr><tr><td>Desconto</td><td>-{{ sale.discount|brl }}</td></tr>{% endif %}
+    <tr class="total"><td>Total</td><td>{{ sale.total|brl }}</td></tr>
+  </table>
+  <table>
+    {% for payment in sale.payments.all %}<tr><td>{{ payment }}</td><td>{{ payment.amount|brl }}</td></tr>{% endfor %}
+    {% if sale.change %}<tr><td>Troco</td><td>{{ sale.change|brl }}</td></tr>{% endif %}
+  </table>
+  <footer>Obrigado pela preferência!<br><strong>Documento sem valor fiscal</strong></footer>
+</main>
+<p class="actions"><button type="button" data-print>Imprimir</button></p>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<table>
+  <thead><tr><th>Cliente</th><th>CPF/CNPJ</th><th>Telefone</th><th>Cidade</th>{% if can_manage %}<th><span class="sr-only">Ações</span></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for item in object_list %}
+    <tr{% if not item.is_active %} class="inactive"{% endif %}>
+      <td><a class="strong" href="{{ item.get_absolute_url }}">{{ item }}</a>{% if not item.is_active %} <span class="badge">Inativo</span>{% endif %}<small>{{ item.email }}</small></td>
+      <td class="nowrap">{{ item.document|document|default:"–" }}</td>
+      <td class="nowrap">{{ item.phone|phone|default:"–" }}</td>
+      <td>{{ item.city|default:"–" }}{% if item.state %}/{{ item.state }}{% endif %}</td>
+      {% if can_manage %}<td class="actions"><a href="{% url 'partners:customer_update' item.pk %}">Editar</a>
+        {% url 'partners:customer_toggle' item.pk as toggle_url %}{% include "partials/toggle.html" with object=item %}</td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

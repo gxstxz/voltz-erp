@@ -1,0 +1,16 @@
+<table>
+  <thead><tr><th>Nome</th><th>Usuário</th><th>Admissão</th><th class="num">Salário</th><th class="num">Comissão</th><th><span class="sr-only">Ações</span></th></tr></thead>
+  <tbody>
+  {% for item in object_list %}
+    <tr{% if not item.is_active %} class="inactive"{% endif %}>
+      <td><a class="strong" href="{{ item.get_absolute_url }}">{{ item }}</a>{% if not item.is_active %} <span class="badge">Inativo</span>{% endif %}<small>{{ item.position }}</small></td>
+      <td>{{ item.user.username|default:"–" }}</td>
+      <td class="nowrap">{{ item.hired_on|date:"d/m/Y" }}</td>
+      <td class="num">{{ item.salary|brl }}</td>
+      <td class="num">{% if item.commission_rate %}{{ item.commission_rate|floatformat:"-2" }}%{% else %}–{% endif %}</td>
+      <td class="actions">{% if can_manage %}<a href="{% url 'hr:employee_update' item.pk %}">Editar</a>
+        {% url 'hr:employee_toggle' item.pk as toggle_url %}{% include "partials/toggle.html" with object=item %}{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

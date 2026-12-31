@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Metas{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{{ cancel_url }}">Comissões</a></p>
+    <h1>Metas</h1>
+    <p>Em branco, o vendedor fica sem meta no mês. A meta não altera a comissão.</p>
+  </div>
+  {% include "hr/_month_nav.html" %}
+</header>
+{% if form.employees %}
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="mes" value="{{ month|date:'Y-m' }}">
+  {% for error in form.non_field_errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  {% for title, fields in form.sections %}
+  <fieldset>
+    <legend>{{ title }}</legend>
+    <div class="fields">{% for field in fields %}{% include "partials/field.html" %}{% endfor %}</div>
+  </fieldset>
+  {% endfor %}
+  <div class="form-actions">
+    <button class="button">Salvar</button>
+    <a class="button secondary" href="{{ cancel_url }}">Cancelar</a>
+  </div>
+</form>
+{% else %}<p class="panel">Nenhum vendedor cadastrado como funcionário.</p>{% endif %}
+{% endblock %}

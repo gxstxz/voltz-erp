@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ view.page_title }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>{{ view.page_title }}</h1>
+    <p>{{ view.page_subtitle }}</p>
+  </div>
+  {% block actions %}{% if can_manage and view.create_url %}<a class="button" href="{{ view.create_url }}">{% icon "plus" %}{{ view.create_label }}</a>{% endif %}{% endblock %}
+</header>
+
+{% if stats %}
+<div class="stats">
+  {% for label, value, query in stats %}
+  {% if query %}<a class="stat" href="{{ request.path }}{{ query }}">{% else %}<div class="stat">{% endif %}<span>{{ label }}</span><strong>{{ value|brl }}</strong>{% if query %}</a>{% else %}</div>{% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<form class="filters" method="get" role="search"
+      hx-get="{{ request.path }}" hx-target="#resultados" hx-push-url="true" hx-sync="this:replace"
+      hx-trigger="submit, change from:find select, input changed delay:300ms from:find input">
+  <label class="search">{% icon "search" %}<span class="sr-only">Buscar</span>
+    <input type="search" name="q" value="{{ search_term }}" placeholder="{{ view.search_placeholder }}" autocomplete="off">
+  </label>
+  {% for filter in filters %}
+    <label class="filter"><span>{{ filter.label }}</span>
+      <select name="{{ filter.name }}">
+        {% for value, text in filter.options %}<option value="{{ value }}"{% if value == filter.selected %} selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select>
+    </label>
+  {% endfor %}
+  <noscript><button class="button secondary">Filtrar</button></noscript>
+</form>
+
+<div id="resultados">{% include "core/_results.html" %}</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% if object_list %}
+<div class="table-wrap">{% include table_template %}</div>
+<div class="table-footer">
+  <p>{{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ paginator.count }}</p>
+  {% if is_paginated %}
+  <nav class="pagination" aria-label="Paginação">
+    {% for number in page_range %}
+      {% if number == ellipsis %}<span>{{ number }}</span>
+      {% elif number == page_obj.number %}<span aria-current="page">{{ number }}</span>
+      {% else %}<a href="{% querystring page=number %}">{{ number }}</a>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+</div>
+{% else %}
+<div class="empty">
+  <p><strong>Nenhum registro encontrado.</strong></p>
+  <p>Tente outro termo ou ajuste os filtros.</p>
+</div>
+{% endif %}

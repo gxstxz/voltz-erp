@@ -1,0 +1,160 @@
+# Voltz ERP
+
+[![Testes](https://github.com/gxstxz/voltz-erp/actions/workflows/tests.yml/badge.svg)](https://github.com/gxstxz/voltz-erp/actions/workflows/tests.yml)
+
+ERP para uma loja fictícia de eletrônicos e acessórios, feito com Django. Reúne catálogo, estoque, compras, vendas, financeiro, equipe e relatórios em um único sistema: uma compra recebida aumenta o estoque e gera uma conta a pagar; uma venda baixa o estoque, gera o recebimento e a comissão; os indicadores refletem tudo isso.
+
+![Tela inicial com faturamento, lucro, ticket médio, ROI e gráfico de vendas por dia](docs/img/inicio.png)
+
+## O que o sistema faz
+
+- **Vendas:** PDV em tela cheia com leitor de código de barras, atalhos de teclado, desconto com limite por perfil, pagamento dividido, troco e comprovante. Abertura e fechamento de caixa, com sangria e suprimento.
+- **Estoque e compras:** saldo por movimentação, custo médio, alerta de reposição, pedidos de compra com recebimento parcial.
+- **Financeiro:** contas a pagar e a receber, parcelas, vencidos e fluxo de caixa com previsão.
+- **Equipe:** funcionários, metas e comissões com percentual por categoria e fechamento mensal.
+- **Relatórios:** vendas, margem e ROI, giro de estoque, resultado do período e desempenho por vendedor. Todos têm escolha de período, versão para impressão e exportação em CSV.
+- **Controle:** cinco perfis de acesso e registro de quem fez o quê.
+
+| PDV | Margem e ROI |
+|---|---|
+| ![PDV com três produtos no carrinho](docs/img/pdv.png) | ![Lucro bruto, margem e ROI por categoria](docs/img/margem-roi.png) |
+| **Resultado do período** | **Comissões** |
+| ![Do faturamento ao resultado, com as despesas](docs/img/resultado.png) | ![Vendas, metas e comissão de cada vendedor](docs/img/comissoes.png) |
+| **Tema escuro** | **No celular** |
+| ![Tela inicial no tema escuro](docs/img/inicio-escuro.png) | <img src="docs/img/celular.png" alt="Tela inicial no celular" width="240"> |
+
+## Como executar
+
+Requer Python 3.12 ou mais recente. No PowerShell, dentro da pasta do projeto:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py seed_demo
+.\.venv\Scripts\python.exe manage.py runserver
+```
+
+Abra <http://127.0.0.1:8000>.
+
+O `seed_demo` simula 180 dias de operação pelos mesmos serviços usados nas telas: vendas, caixas, compras, pagamentos, cancelamentos e comissões. Leva alguns segundos. O histórico só é criado em um banco sem movimentações.
+
+Para manter um banco de demonstração separado do seu, defina `DB_NAME` antes dos comandos: `$env:DB_NAME = "demo.sqlite3"`.
+
+### Usuários de demonstração
+
+Todos usam a senha `voltz`, só para demonstração. Depois de cinco erros, o login fica bloqueado por 15 minutos.
+
+| Usuário | Perfil | Acesso |
+|---|---|---|
+| `admin` | Administrador | Tudo |
+| `gerente` | Gerente | Tudo, menos usuários, dados da loja e auditoria |
+| `vendedor`, `vendedor2` | Vendedor | PDV, próprio caixa, próprias vendas e comissão, clientes e consulta de produtos (sem custo e margem) |
+| `estoque` | Estoquista | Catálogo, estoque, compras e fornecedores |
+| `financeiro` | Financeiro | Contas, fluxo de caixa, relatórios, fechamento de comissões e consulta de funcionários, vendas, caixas, compras e cadastros |
+
+O `seed_demo` só funciona com `DEBUG=True`, porque cria usuários com senha conhecida. Pessoas, empresas e marcas são inventadas; os documentos são gerados aleatoriamente.
+
+## Arquitetura
+
+Cada área da loja é um app Django: `catalog`, `partners`, `inventory`, `purchasing`, `sales`, `finance`, `hr` e `reports`, sobre a base comum de `core` e `accounts`.
+
+As regras de negócio ficam nos arquivos `services.py`, dentro de transações. As telas só chamam esses serviços, e o `seed_demo` também, então os dados de demonstração passam pelas mesmas validações do uso real.
+
+```mermaid
+flowchart LR
+    purchasing[Compras] --> inventory[Estoque]
+    sales[PDV e vendas] --> inventory
+    purchasing --> finance[Financeiro]
+    sales --> finance
+    sales --> hr[Comissões]
+    hr --> finance
+    inventory --> reports[Indicadores e relatórios]
+    sales --> reports
+    finance --> reports
+```
+
+O [diagrama do banco de dados](docs/banco-de-dados.md) é gerado a partir dos modelos, e um teste falha se ele ficar desatualizado.
+
+## Decisões de projeto
+
+**Integridade dos dados**
+
+- **Estoque só muda por movimentação** ([inventory/services.py](inventory/services.py)). Cada entrada ou saída grava saldo resultante, custo, responsável e origem, e o saldo nunca fica negativo.
+- **Venda atômica** ([sales/services.py](sales/services.py)). Estoque, pagamento, caixa e financeiro são gravados juntos ou nada é gravado. Preço, desconto e troco são recalculados no servidor.
+- **Sem venda duplicada**: cada carrinho tem um identificador, então repetir o envio após uma queda de rede devolve a venda já registrada.
+- **Cancelamento por estorno**: o estoque volta, as parcelas em aberto são canceladas e o que já foi recebido gera um lançamento inverso.
+- **Cadastros são inativados, não apagados**, para preservar o histórico.
+- **Somas em centavos**: o SQLite guarda decimais como ponto flutuante, por isso toda soma feita pelo banco é arredondada ([core/money.py](core/money.py)).
+
+**Cálculos**
+
+- **Custo médio ponderado** recalculado a cada recebimento de compra, com arredondamento em centavos.
+- **Margem e ROI históricos** ([reports/services.py](reports/services.py)). Cada item vendido guarda o preço e o custo do dia, então mudar o cadastro não altera meses passados. ROI é o lucro bruto dividido pelo custo do que foi vendido.
+- **Giro sobre o estoque médio**, ponderado pelo tempo a partir das movimentações, e não só pelo saldo do dia.
+- **Resultado por competência**: a despesa entra pelo vencimento e a mercadoria só vira custo quando é vendida. O fluxo de caixa mostra o dinheiro que de fato entrou e saiu.
+- **Comissão congelada no fechamento** ([hr/services.py](hr/services.py)). No mês aberto ela é calculada na hora; ao fechar, vira uma conta a pagar. Venda cancelada depois disso é descontada no fechamento seguinte.
+
+**Segurança e uso**
+
+- **Permissões em uma matriz única** ([accounts/permissions.py](accounts/permissions.py)). O servidor e o menu consultam a mesma fonte.
+- **Login com limite de tentativas** ([accounts/security.py](accounts/security.py)): cinco erros por usuário e endereço, ou 30 por endereço, em 15 minutos. Bloquear a combinação, e não só o usuário, impede que alguém tranque a conta de outra pessoa de propósito.
+- **Sessão expira após duas horas sem uso**. O carrinho do PDV é mantido e a venda pode ser concluída depois de entrar de novo.
+- **Auditoria** de criações, alterações, cancelamentos, inativações, entradas, saídas e erros de login, com tela de consulta. Os cadastros guardam o valor anterior e o novo. Senhas nunca são registradas.
+- **Sem o admin do Django**, que permitiria alterar dados sem passar pelas regras de negócio.
+- **CSV pronto para o Excel em português**, com proteção contra fórmulas escondidas em nomes de produtos.
+- **Busca sem acentos** por uma coluna normalizada, já que o SQLite não ignora acentuação.
+- **CNPJ alfanumérico** aceito junto com o formato numérico.
+- **Sem etapa de build**: HTMX, Chart.js e CSS são servidos como arquivos estáticos, sem CDN.
+
+## Limitações
+
+- Pagamentos são apenas registrados: não há integração com operadora de cartão nem cálculo de taxas.
+- O comprovante não tem valor fiscal, e o sistema não emite nota.
+- A folha de pagamento mensal é lançada à mão como despesa.
+- O PostgreSQL está previsto na configuração, mas ainda não foi testado.
+- Não há devolução parcial: para devolver um item, a venda inteira é cancelada.
+- A diferença apurada no fechamento do caixa é registrada, mas não gera lançamento financeiro.
+
+De segurança:
+
+- Não há verificação em duas etapas nem recuperação de senha por e-mail; o administrador redefine a senha.
+- O limite de tentativas não barra um ataque distribuído por muitos endereços, nem excesso de acessos. Isso cabe à hospedagem.
+- O banco e as cópias de segurança não são criptografados, e contêm CPF e salários. Quem tem acesso aos arquivos consegue lê-los.
+- Não há rotinas específicas para a LGPD, como exportar ou anonimizar os dados de um cliente.
+- O sistema não passou por um teste de invasão independente.
+
+## Testes
+
+```powershell
+.\.venv\Scripts\python.exe manage.py test
+```
+
+São 139 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, o backup, a configuração de produção e um fluxo completo, da compra ao relatório.
+
+## Cópia de segurança
+
+```powershell
+.\.venv\Scripts\python.exe manage.py backup
+```
+
+Cria em `backups/` um `.zip` com o banco e as fotos, e pode rodar com o sistema em uso. Mantém as 30 cópias mais recentes; mude com `--manter`, e a pasta com `--pasta`. Guarde uma cópia fora do computador.
+
+Para restaurar, pare o sistema, apague `db.sqlite3-wal` e `db.sqlite3-shm`, se existirem, e extraia o `.zip` na pasta do projeto.
+
+## Produção
+
+Com `DEBUG=False`, o sistema exige `SECRET_KEY`, redireciona tudo para HTTPS, usa cookies seguros e serve CSS e JavaScript compactados. Depois de definir `DEBUG`, `SECRET_KEY` e `ALLOWED_HOSTS` no `.env`:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py collectstatic --no-input
+.\.venv\Scripts\python.exe manage.py createsuperuser
+.\.venv\Scripts\waitress-serve.exe --listen=127.0.0.1:8000 --trusted-proxy=127.0.0.1 --trusted-proxy-headers="x-forwarded-for x-forwarded-proto" config.wsgi:application
+```
+
+O certificado HTTPS fica em um proxy à frente, como Caddy ou Nginx, que precisa enviar esses dois cabeçalhos. `--trusted-proxy` é o endereço dele: sem isso, o redirecionamento para HTTPS entra em repetição e o limite de login enxerga todos os visitantes como um só. Use um banco novo, nunca o de demonstração, porque as senhas dele são públicas.
+
+## Configuração
+
+As opções estão em [.env.example](.env.example). O padrão é SQLite; para PostgreSQL, instale `psycopg[binary]` e defina `DB_ENGINE=postgresql` com os dados de conexão.

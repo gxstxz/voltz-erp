@@ -1,0 +1,17 @@
+<figure class="panel chart">
+  <figcaption><h2>{{ chart.title }}</h2><p>{{ chart.subtitle }}</p></figcaption>
+  {% if chart.is_empty %}
+  <p class="chart-empty">Nenhuma venda neste período.</p>
+  {% else %}
+  <div class="chart-box" data-chart="{{ chart_id }}"><canvas role="img" aria-label="{{ chart.title }}. Os valores estão na tabela."></canvas></div>
+  {{ chart.data|json_script:chart_id }}
+  {% if show_table %}
+  <details><summary>Ver em tabela</summary>
+    <div class="table-scroll"><table>
+      <thead><tr><th><span class="sr-only">Item</span></th><th class="num">{{ chart.column }}</th></tr></thead>
+      <tbody>{% for label, value in chart.rows %}<tr><td>{{ label }}</td><td class="num">{{ value }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+  {% endif %}
+  {% endif %}
+</figure>

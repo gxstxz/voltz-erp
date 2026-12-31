@@ -1,0 +1,17 @@
+<table>
+  <thead><tr><th>Caixa</th><th>Operador</th><th>Abertura</th><th>Fechamento</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferença</th></tr></thead>
+  <tbody>
+  {% for session in object_list %}
+    <tr>
+      <td><a class="strong" href="{{ session.get_absolute_url }}">{{ session }}</a></td>
+      <td>{{ session.user }}</td>
+      <td class="nowrap">{{ session.opened_at|date:"d/m/Y H:i" }}</td>
+      {% if session.is_open %}<td><span class="badge ok">Aberto</span></td><td class="num">–</td><td class="num">–</td><td class="num">–</td>
+      {% else %}<td class="nowrap">{{ session.closed_at|date:"d/m/Y H:i" }}</td>
+      <td class="num">{{ session.expected_amount|brl }}</td>
+      <td class="num">{{ session.counted_amount|brl }}</td>
+      <td class="num">{% if session.difference %}<span class="badge warn">{{ session.difference|brl }}</span>{% else %}–{% endif %}</td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

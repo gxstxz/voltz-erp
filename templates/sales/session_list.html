@@ -1,0 +1,7 @@
+{% extends "core/list.html" %}
+{% block actions %}
+{% if can_sell %}
+  {% if open_session %}<a class="button" href="{{ open_session.get_absolute_url }}">Ver meu caixa aberto</a>
+  {% else %}<a class="button" href="{% url 'sales:session_open' %}">{% icon "plus" %}Abrir caixa</a>{% endif %}
+{% endif %}
+{% endblock %}

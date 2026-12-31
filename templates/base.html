@@ -1,0 +1,50 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ page_title|default:"Início" }}{% endblock %} · {{ store.name }}</title>
+  <script src="{% static 'js/theme.js' %}"></script>
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+{% block body %}
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+<div class="shell">
+  <aside class="sidebar" id="menu">
+    <a class="logo" href="{% url 'core:dashboard' %}"><span class="logo-mark">{% icon "bolt" %}</span>{{ store.name }}</a>
+    <nav aria-label="Principal">
+      {% for section in navigation %}
+        {% if section.title %}<h2>{{ section.title }}</h2>{% endif %}
+        <ul>
+          {% for link in section.links %}
+            <li><a href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{% icon link.icon %}{{ link.label }}</a></li>
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </nav>
+    <div class="account">
+      <span class="avatar" aria-hidden="true">{{ request.user.initials }}</span>
+      <div class="account-name"><strong>{{ request.user }}</strong><small>{{ request.user.get_role_display }}</small></div>
+      <a class="icon-button" href="{% url 'accounts:password_change' %}" title="Alterar senha" aria-label="Alterar senha">{% icon "key" %}</a>
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="icon-button" title="Sair" aria-label="Sair">{% icon "logout" %}</button></form>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <button class="icon-button menu-button" type="button" data-menu-toggle aria-controls="menu" aria-expanded="false" aria-label="Abrir menu">{% icon "menu" %}</button>
+      <button class="icon-button" type="button" data-theme-toggle aria-label="Alternar tema claro e escuro" title="Alternar tema">{% icon "theme" %}</button>
+    </div>
+    <main id="conteudo">
+      {% include "partials/messages.html" %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+</body>
+</html>

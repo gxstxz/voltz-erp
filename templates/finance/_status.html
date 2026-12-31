@@ -1,0 +1,1 @@
+<span class="badge{% if entry.status == 'paid' %} ok{% elif entry.is_overdue %} warn{% endif %}">{% if entry.is_overdue %}Vencida{% else %}{{ entry.get_status_display }}{% endif %}</span>

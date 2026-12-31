@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ entry }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{{ list_url }}">{% if entry.kind == 'payable' %}Contas a pagar{% else %}Contas a receber{% endif %}</a></p>
+    <h1>{{ entry }} {% include "finance/_status.html" %}</h1>
+  </div>
+  {% if can.finance_manage %}
+  <div class="button-row">
+    {% if entry.is_open %}<a class="button" href="{% url 'finance:entry_settle' entry.pk %}">{% if entry.kind == 'payable' %}Registrar pagamento{% else %}Registrar recebimento{% endif %}</a>{% endif %}
+    {% if entry.is_editable %}
+    <a class="button secondary" href="{% url 'finance:entry_update' entry.pk %}">Editar</a>
+    <form method="post" action="{% url 'finance:entry_cancel' entry.pk %}" data-confirm="Cancelar esta conta? Ela sai dos totais, mas continua no histórico.">{% csrf_token %}<button class="button secondary">Cancelar conta</button></form>
+    {% endif %}
+    {% if entry.is_reopenable %}
+    <form method="post" action="{% url 'finance:entry_reopen' entry.pk %}" data-confirm="Desfazer a quitação? A conta volta a ficar em aberto.">{% csrf_token %}<button class="button secondary">Desfazer quitação</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+<section class="panel">
+  <p class="price">{{ entry.amount|brl }}</p>
+  <dl class="details">
+    <div><dt>Categoria</dt><dd>{{ entry.get_category_display }}</dd></div>
+    <div><dt>Vencimento</dt><dd>{{ entry.due_date|date:"d/m/Y" }}</dd></div>
+    {% if entry.partner %}<div><dt>{% if entry.supplier %}Fornecedor{% else %}Cliente{% endif %}</dt><dd><a href="{{ entry.partner.get_absolute_url }}">{{ entry.partner }}</a></dd></div>{% endif %}
+    {% if entry.source %}<div><dt>Origem</dt><dd><a href="{{ entry.source.get_absolute_url }}">{{ entry.source }}</a></dd></div>{% endif %}
+    {% if entry.paid_on %}
+    <div><dt>Quitada em</dt><dd>{{ entry.paid_on|date:"d/m/Y" }}</dd></div>
+    <div><dt>Valor quitado</dt><dd>{{ entry.paid_amount|brl }}</dd></div>
+    <div><dt>Forma</dt><dd>{{ entry.get_method_display }}</dd></div>
+    {% endif %}
+    <div><dt>Lançada por</dt><dd>{{ entry.created_by|default:"Sistema" }}</dd></div>
+    <div><dt>Lançada em</dt><dd>{{ entry.created_at|date:"d/m/Y H:i" }}</dd></div>
+  </dl>
+  {% if entry.notes %}<p class="prose">{{ entry.notes|linebreaksbr }}</p>{% endif %}
+</section>
+{% endblock %}

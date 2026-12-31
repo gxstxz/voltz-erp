@@ -1,0 +1,18 @@
+<table>
+  <thead><tr><th>Data</th><th>Usuário</th><th>Ação</th><th>Registro</th><th>O que mudou</th></tr></thead>
+  <tbody>
+  {% for log in object_list %}
+    <tr>
+      <td class="nowrap">{{ log.created_at|date:"d/m/Y H:i" }}</td>
+      <td>{{ log.actor }}{% if log.ip %}<small>{{ log.ip }}</small>{% endif %}</td>
+      <td>{{ log.get_action_display }}</td>
+      <td>{{ log.object_label }}<small>{{ log.entity|capfirst }}</small></td>
+      <td>
+        {% if log.changes %}<ul class="changes">
+          {% for field, values in log.changes.items %}<li><span>{{ field|capfirst }}:</span> <del>{{ values.0|default:"vazio" }}</del> → <ins>{{ values.1|default:"vazio" }}</ins></li>{% endfor %}
+        </ul>{% else %}–{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

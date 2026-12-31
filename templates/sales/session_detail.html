@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ session }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{% url 'sales:session_list' %}">Caixa</a></p>
+    <h1>{{ session }} <span class="badge{% if session.is_open %} ok{% endif %}">{% if session.is_open %}Aberto{% else %}Fechado{% endif %}</span></h1>
+    <p>{{ session.user }}, desde {{ session.opened_at|date:"d/m/Y H:i" }}{% if session.closed_at %} até {{ session.closed_at|date:"d/m/Y H:i" }}{% endif %}</p>
+  </div>
+  {% if can_operate %}
+  <div class="button-row">
+    <a class="button" href="{% url 'sales:pos' %}">Vender</a>
+    <a class="button secondary" href="{% url 'sales:session_movement' %}">Sangria ou suprimento</a>
+    <a class="button secondary" href="{% url 'sales:session_close' %}">Fechar caixa</a>
+  </div>
+  {% endif %}
+</header>
+
+<div class="stats">
+  <div class="stat"><span>Recebido em vendas</span><strong>{{ sales_total|brl }}</strong></div>
+  <div class="stat"><span>{% if session.is_open %}Dinheiro na gaveta{% else %}Dinheiro esperado{% endif %}</span><strong>{{ drawer|brl }}</strong></div>
+  {% if not session.is_open %}
+  <div class="stat"><span>Dinheiro contado</span><strong>{{ session.counted_amount|brl }}</strong></div>
+  <div class="stat"><span>Diferença</span><strong>{{ session.difference|brl }}</strong></div>
+  {% endif %}
+</div>
+{% if session.notes %}<p class="message">{{ session.notes }}</p>{% endif %}
+
+<div class="columns section">
+  <section class="panel">
+    <h2>Movimentos em dinheiro</h2>
+    <ul class="rows">
+      <li><span>Troco inicial</span><span class="num">{{ session.opening_amount|brl }}</span></li>
+      {% for movement in movements %}
+      <li><span>{{ movement }}</span><small>{{ movement.created_at|date:"H:i" }}</small><span class="num">{% if movement.kind != 'supply' %}-{% endif %}{{ movement.amount|brl }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>Recebido por forma</h2>
+    <ul class="rows">
+      {% for label, total in totals %}<li><span>{{ label }}</span><span class="num">{{ total|brl }}</span></li>{% empty %}<li>Nenhuma venda ainda.</li>{% endfor %}
+    </ul>
+    <p class="help">Inclui vendas canceladas depois; a devolução em dinheiro aparece ao lado.</p>
+  </section>
+</div>
+
+{% if sales %}
+<section class="section">
+  <header class="section-header"><h2>Vendas</h2></header>
+  <div class="table-wrap">{% include "sales/_sale_table.html" with object_list=sales %}</div>
+</section>
+{% endif %}
+{% endblock %}

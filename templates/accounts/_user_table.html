@@ -1,0 +1,15 @@
+<table>
+  <thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Último acesso</th><th><span class="sr-only">Ações</span></th></tr></thead>
+  <tbody>
+  {% for item in object_list %}
+    <tr{% if not item.is_active %} class="inactive"{% endif %}>
+      <td><strong>{{ item }}</strong>{% if not item.is_active %} <span class="badge">Inativo</span>{% endif %}<small>{{ item.email }}</small></td>
+      <td>{{ item.username }}</td>
+      <td>{{ item.get_role_display }}</td>
+      <td>{{ item.last_login|date:"d/m/Y H:i"|default:"Nunca" }}</td>
+      <td class="actions"><a href="{% url 'accounts:user_update' item.pk %}">Editar</a>
+        {% if item != request.user %}{% url 'accounts:user_toggle' item.pk as toggle_url %}{% include "partials/toggle.html" with object=item %}{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

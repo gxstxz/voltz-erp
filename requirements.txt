@@ -1,0 +1,11 @@
+# Versões travadas: a instalação é igual em qualquer computador.
+Django==5.2.20
+asgiref==3.14.0
+sqlparse==0.6.1
+tzdata==2026.6
+Pillow==13.0.0
+# Produção: servidor web e arquivos estáticos
+waitress==3.0.2
+whitenoise==6.12.0
+# Opcional, apenas para PostgreSQL:
+# psycopg[binary]>=3.2

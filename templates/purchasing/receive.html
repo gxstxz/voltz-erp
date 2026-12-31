@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Receber {{ order }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{{ order.get_absolute_url }}">{{ order }}</a></p>
+    <h1>Receber mercadoria</h1>
+    <p>{{ order.supplier }}. Ajuste as quantidades se a entrega veio incompleta.</p>
+  </div>
+</header>
+<form method="post" class="form wide" novalidate>
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Produto</th><th class="num">Custo unitário</th><th class="num">Pendente</th><th class="num">Recebido agora</th></tr></thead>
+    <tbody>
+    {% for item, field in form.rows %}
+      <tr>
+        <td><label for="{{ field.id_for_label }}"><strong>{{ item.product }}</strong></label><small>{{ item.product.sku }}</small></td>
+        <td class="num">{{ item.unit_cost|brl }}</td>
+        <td class="num">{{ item.pending }}</td>
+        <td class="field num{% if field.errors %} has-error{% endif %}">{{ field }}{% for error in field.errors %}<p class="error">{{ error }}</p>{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <fieldset><legend>Documento</legend>
+    <div class="fields">{% include "partials/field.html" with field=form.invoice_number %}</div>
+  </fieldset>
+  <div class="form-actions">
+    <button class="button">Dar entrada no estoque</button>
+    <a class="button secondary" href="{{ order.get_absolute_url }}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

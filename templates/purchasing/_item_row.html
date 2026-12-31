@@ -1,0 +1,8 @@
+<div class="item-row"{% if item.DELETE.value %} hidden{% endif %}>
+  {% include "partials/field.html" with field=item.product %}
+  {% include "partials/field.html" with field=item.quantity %}
+  {% include "partials/field.html" with field=item.unit_cost %}
+  <div class="field num"><label>Total</label><output>–</output></div>
+  <div><span class="delete-check">{{ item.DELETE }} <label for="{{ item.DELETE.id_for_label }}">Remover</label></span>
+    <button type="button" class="icon-button" data-remove-item title="Remover" aria-label="Remover produto">{% icon "trash" %}</button></div>
+</div>

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Relatório: {{ view.page_title }}{% endblock %}
+{% block scripts %}{% include "reports/_scripts.html" %}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1>{{ view.page_title }}</h1>
+    <p>{{ view.description }}</p>
+  </div>
+  <div class="button-row no-print">
+    <button class="button secondary" type="button" data-print>{% icon "print" %}Imprimir</button>
+    {% if table.rows %}<a class="button secondary" href="{% querystring formato='csv' %}">{% icon "in" %}Baixar CSV</a>{% endif %}
+  </div>
+</header>
+
+<nav class="tabs no-print" aria-label="Relatórios">
+  {% for label, url, active in tabs %}<a href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+
+{% include "reports/_period_form.html" %}
+
+<div class="stats">
+  {% for label, value in stats %}<div class="stat"><span>{{ label }}</span><strong>{{ value }}</strong></div>{% endfor %}
+</div>
+
+{% if chart and table.rows %}{% include "reports/_chart.html" with chart_id="grafico" %}{% endif %}
+
+{% if table.rows %}
+<div class="table-wrap section"><table>
+  <thead><tr>{% for column in table.columns %}<th{% if column.is_number %} class="num"{% endif %}>{{ column.label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in table.visible_rows %}
+    <tr{% if row.strong %} class="subtotal"{% endif %}>
+    {% for cell in row.cells %}
+      <td{% if cell.is_number %} class="num"{% endif %}>{% if forloop.first and row.url %}<a class="strong" href="{{ row.url }}">{{ cell.text }}</a>{% else %}{{ cell.text }}{% endif %}</td>
+    {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+  {% with total=table.total_cells %}{% if total %}
+  <tfoot><tr>{% for cell in total %}<td{% if cell.is_number %} class="num"{% endif %}>{{ cell.text }}</td>{% endfor %}</tr></tfoot>
+  {% endif %}{% endwith %}
+</table></div>
+{% if table.hidden_count %}<p class="help">Mostrando as primeiras linhas. Outras {{ table.hidden_count }} estão no arquivo CSV.</p>{% endif %}
+{% else %}
+<div class="empty"><p><strong>{{ table.empty }}</strong></p><p>Escolha um período maior.</p></div>
+{% endif %}
+
+{% if breakdown.rows %}
+<section class="panel section">
+  <h2>{{ breakdown.title }}</h2>
+  <ul class="rows">
+    {% for label, value, share in breakdown.rows %}<li><span>{{ label }}</span><small>{{ share }}</small><span class="num">{{ value }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="notes section">
+  <h2>Como ler</h2>
+  <ul>{% for note in view.notes %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endblock %}

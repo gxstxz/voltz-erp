@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ employee }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{% url 'hr:employee_list' %}">Funcionários</a></p>
+    <h1>{{ employee }}{% if not employee.is_active %} <span class="badge">Inativo</span>{% endif %}</h1>
+    <p>{{ employee.position }}</p>
+  </div>
+  <div class="button-row">
+    {% if employee.user %}<a class="button" href="{{ employee.get_commission_url }}">Ver comissão</a>{% endif %}
+    {% if can.hr_manage %}<a class="button secondary" href="{% url 'hr:employee_update' employee.pk %}">Editar</a>{% endif %}
+  </div>
+</header>
+<section class="panel">
+  <dl class="details">
+    <div><dt>Admissão</dt><dd>{{ employee.hired_on|date:"d/m/Y" }}</dd></div>
+    <div><dt>Salário mensal</dt><dd>{{ employee.salary|brl }}</dd></div>
+    <div><dt>Usuário do sistema</dt><dd>{% if employee.user %}{{ employee.user.username }} ({{ employee.user.get_role_display }}){% else %}–{% endif %}</dd></div>
+    <div><dt>CPF</dt><dd>{{ employee.cpf|document|default:"–" }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ employee.phone|phone|default:"–" }}</dd></div>
+  </dl>
+</section>
+<div class="columns section">
+  <section>
+    <header class="section-header"><h2>Comissões fechadas</h2></header>
+    {% if closings %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Mês</th><th class="num">Total</th><th>Pagamento</th></tr></thead>
+      <tbody>
+      {% for closing in closings %}
+        <tr><td><a class="strong" href="{{ closing.get_absolute_url }}">{{ closing.month|date:"F \d\e Y"|capfirst }}</a></td><td class="num">{{ closing.total|brl }}</td>
+          <td>{% for entry in closing.entries.all %}<a href="{{ entry.get_absolute_url }}">{{ entry.get_status_display }}</a>{% empty %}Sem valor a pagar{% endfor %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="panel">Nenhum mês fechado ainda.</p>{% endif %}
+  </section>
+  <section>
+    <header class="section-header"><h2>Percentuais de comissão</h2></header>
+    <div class="panel"><ul class="rows flush">
+      <li><span>Padrão</span><span class="num">{{ employee.commission_rate|floatformat:"-2" }}%</span></li>
+      {% for rate in employee.category_rates.all %}<li><span>{{ rate.category }}</span><span class="num">{{ rate.rate|floatformat:"-2" }}%</span></li>{% endfor %}
+    </ul></div>
+  </section>
+</div>
+{% endblock %}

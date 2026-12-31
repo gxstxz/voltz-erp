@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Comissão de {{ employee }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    {% if can.commissions_view_all %}<p class="breadcrumb"><a href="{% url 'hr:commission_list' %}?mes={{ month|date:'Y-m' }}">Comissões</a></p>{% endif %}
+    <h1>{% if employee.user == request.user %}Minha comissão{% else %}{{ employee }}{% endif %} {% include "hr/_status.html" with row=statement %}</h1>
+    {% if statement.closing %}<p>Fechada por {{ statement.closing.created_by }} em {{ statement.closing.created_at|date:"d/m/Y H:i" }}</p>
+    {% else %}<p>Os valores podem mudar até o fechamento do mês.</p>{% endif %}
+  </div>
+  <div class="button-row">
+    {% include "hr/_month_nav.html" %}
+    {% if can.commissions_close %}
+      {% if statement.can_close %}
+      <form method="post" action="{% url 'hr:commission_close' employee.pk %}" data-confirm="Fechar a comissão deste mês? Os valores ficam gravados e o total vira uma conta a pagar.">{% csrf_token %}<input type="hidden" name="mes" value="{{ month|date:'Y-m' }}"><button class="button">Fechar mês</button></form>
+      {% elif statement.closing %}
+      <form method="post" action="{% url 'hr:commission_reopen' statement.closing.pk %}" data-confirm="Desfazer o fechamento? A conta a pagar é cancelada e o mês volta a ficar em aberto.">{% csrf_token %}<button class="button secondary">Desfazer fechamento</button></form>
+      {% endif %}
+    {% endif %}
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat"><span>Vendido</span><strong>{{ statement.sold|brl }}</strong></div>
+  <div class="stat"><span>Meta</span><strong>{{ statement.goal|brl }}</strong></div>
+  <div class="stat"><span>Meta atingida</span><strong>{{ statement.goal_percent|percent }}</strong></div>
+  <div class="stat"><span>Comissão</span><strong>{{ statement.total|brl }}</strong></div>
+</div>
+
+{% if statement.reversals or statement.previous_balance %}
+<section class="panel">
+  <h2>Como o total foi calculado</h2>
+  <ul class="rows">
+    <li><span>Comissão das vendas do mês</span><span class="num">{{ statement.commission|brl }}</span></li>
+    {% for item in statement.reversals %}<li><span>Estorno: <a href="{{ item.sale.get_absolute_url }}">{{ item.sale }}</a>, cancelada depois do fechamento</span><span class="num">{{ item.amount|brl }}</span></li>{% endfor %}
+    {% if statement.previous_balance %}<li><span>Saldo negativo do fechamento anterior</span><span class="num">{{ statement.previous_balance|brl }}</span></li>{% endif %}
+    <li><strong>Total</strong><strong class="num">{{ statement.total|brl }}</strong></li>
+  </ul>
+  {% if statement.total < 0 %}<p class="help">O valor negativo é descontado no próximo fechamento.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if can.finance_view and statement.entry %}
+<p class="message section">Conta a pagar: <a href="{{ statement.entry.get_absolute_url }}">{{ statement.entry }}</a>, vencimento em {{ statement.entry.due_date|date:"d/m/Y" }}.</p>
+{% endif %}
+
+<section class="section">
+  <header class="section-header"><h2>Vendas do mês</h2></header>
+  {% if statement.items %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Venda</th><th>Data</th><th class="num">Valor vendido</th><th class="num">Comissão</th></tr></thead>
+    <tbody>
+    {% for item in statement.items %}
+      <tr>
+        <td class="nowrap"><a class="strong" href="{{ item.sale.get_absolute_url }}">{{ item.sale.number }}</a>{% if item.sale.is_canceled %} <span class="badge warn">Cancelada depois</span>{% endif %}</td>
+        <td class="nowrap">{{ item.sale.created_at|date:"d/m/Y H:i" }}</td>
+        <td class="num">{{ item.base|brl }}</td>
+        <td class="num">{{ item.amount|brl }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="panel">Nenhuma venda com comissão neste mês.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+/* Comprovante para impressora térmica de 80 mm. */
+body { margin: 0; padding: 1.5rem; background: #e8ece7; color: #000; font: 13px/1.45 Consolas, "Courier New", monospace; }
+.receipt { width: 72mm; margin: 0 auto; padding: 5mm 4mm; background: #fff; }
+header, footer, .canceled { text-align: center; }
+header strong { font-size: 16px; }
+header span { display: block; }
+.receipt > * { margin: 0; padding: 8px 0; }
+.receipt > * + * { border-top: 1px dashed #000; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 1px 0; vertical-align: top; }
+td:nth-child(2) { text-align: right; white-space: nowrap; }
+.total td { font-size: 16px; font-weight: 700; }
+.canceled { font-weight: 700; }
+.actions { text-align: center; }
+.actions button { padding: .6rem 1.4rem; border: 0; border-radius: 8px; background: #0a6847; color: #fff; font: 600 15px "Segoe UI", sans-serif; cursor: pointer; }
+@page { margin: 0; }
+@media print { body { padding: 0; background: #fff; } .receipt { margin: 0; } .actions { display: none; } }

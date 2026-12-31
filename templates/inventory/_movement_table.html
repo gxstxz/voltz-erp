@@ -1,0 +1,16 @@
+<table>
+  <thead><tr><th>Data</th>{% if not hide_product %}<th>Produto</th>{% endif %}<th>Tipo</th><th class="num">Quantidade</th><th class="num">Custo</th><th class="num">Saldo após</th><th>Responsável</th></tr></thead>
+  <tbody>
+  {% for item in object_list %}
+    <tr>
+      <td class="nowrap">{{ item.created_at|date:"d/m/Y H:i" }}</td>
+      {% if not hide_product %}<td><a class="strong" href="{{ item.product.get_absolute_url }}">{{ item.product }}</a><small>{{ item.product.sku }}</small></td>{% endif %}
+      <td>{{ item.get_kind_display }}{% if item.source %}<small>{% if item.kind == "purchase" or can.sales_view %}<a href="{{ item.source.get_absolute_url }}">{{ item.source }}</a>{% else %}{{ item.source }}{% endif %}</small>{% elif item.reason %}<small>{{ item.reason }}</small>{% endif %}</td>
+      <td class="num"><strong>{% if item.quantity > 0 %}+{% endif %}{{ item.quantity }}</strong></td>
+      <td class="num">{{ item.unit_cost|brl }}</td>
+      <td class="num">{{ item.balance_after }}</td>
+      <td>{{ item.user|default:"Sistema" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

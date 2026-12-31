@@ -1,0 +1,13 @@
+<table>
+  <thead><tr><th>Nome</th><th class="num">Produtos ativos</th><th><span class="sr-only">Ações</span></th></tr></thead>
+  <tbody>
+  {% for item in object_list %}
+    <tr{% if not item.is_active %} class="inactive"{% endif %}>
+      <td><strong>{{ item }}</strong>{% if not item.is_active %} <span class="badge">Inativo</span>{% endif %}</td>
+      <td class="num">{{ item.total }}</td>
+      <td class="actions"><a href="{% url update_url_name item.pk %}">Editar</a>
+        {% url toggle_url_name item.pk as toggle_url %}{% include "partials/toggle.html" with object=item %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>

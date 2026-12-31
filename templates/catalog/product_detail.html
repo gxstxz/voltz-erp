@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ product }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{% url 'catalog:product_list' %}">Produtos</a></p>
+    <h1>{{ product }}{% if not product.is_active %} <span class="badge">Inativo</span>{% endif %}</h1>
+    <p>{{ product.sku }}</p>
+  </div>
+  <div class="button-row">
+    {% if can.inventory_manage %}<a class="button" href="{% url 'inventory:movement_create' product.pk %}">Movimentar estoque</a>{% endif %}
+    {% if can.catalog_manage %}<a class="button secondary" href="{% url 'catalog:product_update' product.pk %}">Editar</a>{% endif %}
+  </div>
+</header>
+<div class="product">
+  <div class="photo">{% if product.photo %}<img src="{{ product.photo.url }}" alt="{{ product }}">{% else %}{% icon "box" %}<span>Sem foto</span>{% endif %}</div>
+  <section class="panel">
+    <p class="price">{{ product.price|brl }}</p>
+    <dl class="details">
+      <div><dt>Saldo em estoque</dt><dd>{{ product.stock }}{% if product.is_low_stock %} <span class="badge warn">Abaixo do mínimo</span>{% endif %}</dd></div>
+      {% if can.catalog_view_cost %}
+      <div><dt>Custo</dt><dd>{{ product.cost|brl }}</dd></div>
+      <div><dt>Margem</dt><dd>{{ product.margin|percent }}</dd></div>
+      {% endif %}
+      <div><dt>Categoria</dt><dd>{{ product.category }}</dd></div>
+      <div><dt>Marca</dt><dd>{{ product.brand|default:"–" }}</dd></div>
+      <div><dt>Código de barras</dt><dd>{{ product.barcode|default:"–" }}</dd></div>
+      <div><dt>Estoque mínimo</dt><dd>{{ product.min_stock }}</dd></div>
+    </dl>
+    {% if product.description %}<p class="prose">{{ product.description|linebreaksbr }}</p>{% endif %}
+  </section>
+</div>
+{% if can.inventory_view %}
+<section class="section">
+  <header class="section-header"><h2>Últimas movimentações</h2>{% if movements %}<a href="{% url 'inventory:movement_list' %}?q={{ product.sku|urlencode }}">Ver todas</a>{% endif %}</header>
+  {% if movements %}<div class="table-wrap">{% include "inventory/_movement_table.html" with object_list=movements hide_product=True %}</div>
+  {% else %}<p class="panel">Nenhuma movimentação ainda. Registre o saldo inicial em “Movimentar estoque”.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

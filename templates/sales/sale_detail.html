@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ sale }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="breadcrumb"><a href="{% url 'sales:sale_list' %}">Vendas</a></p>
+    <h1>{{ sale }} <span class="badge{% if not sale.is_canceled %} ok{% endif %}">{{ sale.get_status_display }}</span></h1>
+    <p>{{ sale.created_at|date:"d/m/Y H:i" }}</p>
+  </div>
+  <div class="button-row">
+    <a class="button secondary" href="{% url 'sales:sale_receipt' sale.pk %}" target="_blank" rel="noopener">{% icon "print" %}Comprovante</a>
+    {% if can.sales_cancel and not sale.is_canceled %}<a class="button secondary" href="{% url 'sales:sale_cancel' sale.pk %}">Cancelar venda</a>{% endif %}
+  </div>
+</header>
+
+{% if sale.is_canceled %}<p class="message error">Cancelada por {{ sale.canceled_by }} em {{ sale.canceled_at|date:"d/m/Y H:i" }}. Motivo: {{ sale.cancel_reason }}</p>{% endif %}
+
+<section class="panel">
+  <dl class="details">
+    <div><dt>Cliente</dt><dd>{% if sale.customer %}<a href="{{ sale.customer.get_absolute_url }}">{{ sale.customer }}</a>{% else %}Sem cadastro{% endif %}</dd></div>
+    <div><dt>Vendedor</dt><dd>{{ sale.seller }}</dd></div>
+    <div><dt>Caixa</dt><dd><a href="{{ sale.session.get_absolute_url }}">{{ sale.session }}</a></dd></div>
+    {% if can.catalog_view_cost %}<div><dt>Lucro bruto</dt><dd>{{ sale.profit|brl }}</dd></div>{% endif %}
+  </dl>
+</section>
+
+<section class="section">
+  <header class="section-header"><h2>Produtos</h2></header>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Produto</th><th class="num">Quantidade</th><th class="num">Preço</th><th class="num">Desconto</th><th class="num">Total</th></tr></thead>
+    <tbody>
+    {% for item in sale.items.all %}
+      <tr>
+        <td><a class="strong" href="{{ item.product.get_absolute_url }}">{{ item.product }}</a><small>{{ item.product.sku }}</small></td>
+        <td class="num">{{ item.quantity }}</td>
+        <td class="num">{{ item.unit_price|brl }}</td>
+        <td class="num">{% if item.discount %}{{ item.discount|brl }}{% else %}–{% endif %}</td>
+        <td class="num">{{ item.total|brl }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="4">Total da venda</td><td class="num">{{ sale.total|brl }}</td></tr></tfoot>
+  </table></div>
+</section>
+
+<section class="section">
+  <header class="section-header"><h2>Pagamento</h2></header>
+  <div class="panel"><ul class="rows flush">
+    {% for payment in sale.payments.all %}<li><span>{{ payment }}</span><span class="num">{{ payment.amount|brl }}</span></li>{% endfor %}
+    {% if sale.change %}<li><span>Troco entregue</span><span class="num">{{ sale.change|brl }}</span></li>{% endif %}
+  </ul></div>
+</section>
+
+{% if can.finance_view %}
+<section class="section">
+  <header class="section-header"><h2>Contas geradas</h2></header>
+  <div class="table-wrap">{% include "finance/_entry_table.html" with object_list=sale.entries.all can_manage=False %}</div>
+</section>
+{% endif %}
+{% endblock %}

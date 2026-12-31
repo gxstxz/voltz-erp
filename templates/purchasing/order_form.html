@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header"><h1>{{ page_title }}</h1></header>
+<form method="post" class="form wide" novalidate>
+  {% csrf_token %}
+  {{ formset.management_form }}
+  {% if form.errors or formset.total_error_count %}<p class="message error" role="alert">Confira os campos destacados e salve novamente.</p>{% endif %}
+  {% for error in form.non_field_errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  {% for error in formset.non_form_errors %}<p class="message error" role="alert">{{ error }}</p>{% endfor %}
+  {% for title, fields in form.sections %}
+  <fieldset>
+    <legend>{{ title }}</legend>
+    <div class="fields">{% for field in fields %}{% include "partials/field.html" %}{% endfor %}</div>
+  </fieldset>
+  {% endfor %}
+  <fieldset>
+    <legend>Produtos</legend>
+    <div class="items" data-items>{% for item in formset %}{% include "purchasing/_item_row.html" %}{% endfor %}</div>
+    <div class="items-footer">
+      <button type="button" class="button secondary" data-add-item>{% icon "plus" %}Adicionar produto</button>
+      <p>Total <strong data-items-total>–</strong></p>
+    </div>
+  </fieldset>
+  <div class="form-actions">
+    <button class="button">Salvar rascunho</button>
+    <a class="button secondary" href="{{ cancel_url }}">Cancelar</a>
+  </div>
+</form>
+<template id="item-template">{% include "purchasing/_item_row.html" with item=formset.empty_form %}</template>
+{{ costs|json_script:"product-costs" }}
+{% endblock %}
