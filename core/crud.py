@@ -4,7 +4,7 @@ Todas exigem uma capacidade (ver accounts.permissions) e registram auditoria.
 """
 
 from django.contrib import messages
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import HttpResponseRedirect
 from django.utils.cache import patch_vary_headers
 from django.views.generic import CreateView, ListView, UpdateView, View
@@ -138,15 +138,28 @@ class FormPageMixin(CapabilityRequiredMixin):
     success_message = ""
 
     def form_valid(self, form):
-        with transaction.atomic():
-            changes = {}
-            if self.audit_action == AuditLog.Action.UPDATE:
-                changes = audit.form_changes(form)
-            self.object = form.save()
-            if changes or self.audit_action == AuditLog.Action.CREATE:
-                audit.record(self.request.user, self.audit_action, self.object, changes)
+        try:
+            self.save(form)
+        except IntegrityError:
+            # Outra pessoa gravou o mesmo valor único entre a validação e o salvamento.
+            # Validar de novo mostra a mensagem do campo repetido.
+            is_update = self.audit_action == AuditLog.Action.UPDATE
+            self.object = self.get_object() if is_update else None
+            form = self.get_form()
+            if form.is_valid():
+                raise
+            return self.form_invalid(form)
         messages.success(self.request, self.success_message.format(self.object))
         return HttpResponseRedirect(self.get_success_url())
+
+    @transaction.atomic
+    def save(self, form):
+        changes = {}
+        if self.audit_action == AuditLog.Action.UPDATE:
+            changes = audit.form_changes(form)
+        self.object = form.save()
+        if changes or self.audit_action == AuditLog.Action.CREATE:
+            audit.record(self.request.user, self.audit_action, self.object, changes)
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(

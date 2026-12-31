@@ -11,6 +11,7 @@ from accounts.models import User
 from accounts.permissions import Role
 from catalog.models import Brand, Category, Product
 from core.middleware import RequestLimitMiddleware, SecurityHeadersMiddleware
+from core.models import AuditLog
 from partners.models import Customer
 
 LOGIN = "accounts:login"
@@ -169,3 +170,30 @@ class RequestLimitTests(SimpleTestCase):
     @override_settings(REQUESTS_PER_MINUTE=0)
     def test_zero_turns_it_off(self):
         self.assertEqual({self.ask("10.0.0.1") for _ in range(5)}, {200})
+
+
+class SimultaneousSaveTests(TestCase):
+    """Outra pessoa grava o mesmo nome depois da validação e antes do salvamento."""
+
+    def test_repeated_value_shows_the_field_message(self):
+        self.client.force_login(User.objects.create_user("chefe", role=Role.ADMIN))
+        Brand.objects.create(name="Repetida")
+        other = Brand.objects.create(name="Outra")
+        urls = [reverse("catalog:brand_create"), reverse("catalog:brand_update", args=[other.pk])]
+        validate = Brand.validate_constraints
+        for url in urls:
+            calls = []
+
+            def late_validation(brand, *args, **kwargs):
+                calls.append(brand)
+                if len(calls) > 1:
+                    validate(brand, *args, **kwargs)
+
+            with (
+                self.subTest(url=url),
+                patch.object(Brand, "validate_constraints", late_validation),
+            ):
+                response = self.client.post(url, {"name": "Repetida"})
+                self.assertContains(response, "Já existe uma marca com este nome.")
+        self.assertEqual(Brand.objects.filter(name="Repetida").count(), 1)
+        self.assertFalse(AuditLog.objects.exists())

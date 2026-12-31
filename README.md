@@ -136,7 +136,7 @@ De segurança:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-São 181 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, a criptografia, a LGPD, o backup, a configuração de produção e um fluxo completo, da compra ao relatório. A cada envio, o GitHub roda todos em SQLite e em PostgreSQL.
+São 182 testes, cobrindo as regras de negócio, os acessos de cada perfil, a proteção do login, a criptografia, a LGPD, o backup, a configuração de produção e um fluxo completo, da compra ao relatório. A cada envio, o GitHub roda todos em SQLite e em PostgreSQL.
 
 ### Testes de segurança
 

@@ -172,6 +172,7 @@ if not DEBUG:
     SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
     # CSS e JavaScript servidos pela própria aplicação, compactados e com cache longo.
+    WHITENOISE_ALLOW_ALL_ORIGINS = False
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
     STORAGES = {
         "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
